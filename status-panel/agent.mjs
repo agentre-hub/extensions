@@ -121,7 +121,8 @@ export function buildDefaultPrompt(target) {
   if (recentBuckets.length > 0) {
     lines.push('- 最近 5 分钟分桶记录：', ...recentBuckets);
   }
-  lines.push('请分析可能的原因并给出排查或恢复建议。');
+  // 结果原样显示在面板的纯文本区域里，所以不要 Markdown。
+  lines.push('请分析可能的原因并给出排查或恢复建议。用纯文本回答，先说结论，再列建议，300 字以内，不要用 Markdown 标题、表格或代码块。');
   return lines.join('\n');
 }
 
