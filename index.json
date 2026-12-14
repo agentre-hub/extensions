@@ -1,0 +1,14 @@
+{
+  "plugins": [
+    { "id": "telegram", "path": "telegram" },
+    { "id": "feishu", "path": "feishu" },
+    { "id": "ntfy", "path": "ntfy" },
+    { "id": "github", "path": "github" },
+    { "id": "linear", "path": "linear" },
+    { "id": "browser", "path": "browser" },
+    { "id": "database", "path": "database" }
+  ],
+  "apps": [
+    { "id": "status-panel", "path": "status-panel" }
+  ]
+}

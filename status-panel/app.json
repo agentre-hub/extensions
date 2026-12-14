@@ -1,0 +1,29 @@
+{
+  "id": "status-panel",
+  "name": "状态面板",
+  "description": "定时检查服务与网址的可用性、记录 24 小时历史趋势，并在异常时通过 agent 协助排查；分享给访客时自动切换为只读视图。",
+  "icon": "./icon.svg",
+  "version": "0.1.0",
+  "kind": "program",
+  "run": ["node", "server.mjs"],
+  "entry": "/",
+  "autostart": true,
+  "usesAgents": true,
+  "visitorAware": true,
+  "config": {
+    "CHECK_INTERVAL_SECONDS": {
+      "title": "检查间隔（秒）",
+      "description": "定时巡检监控目标的时间间隔（秒），范围 5–3600，默认 60。",
+      "type": "number",
+      "required": false,
+      "default": "60"
+    },
+    "TIMEOUT_SECONDS": {
+      "title": "单次超时（秒）",
+      "description": "单次 HTTP 探测超时时间（秒），范围 1–60，默认 10。",
+      "type": "number",
+      "required": false,
+      "default": "10"
+    }
+  }
+}

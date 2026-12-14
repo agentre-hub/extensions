@@ -1,0 +1,432 @@
+{
+  "plugins": [
+    {
+      "id": "telegram",
+      "kind": "plugin",
+      "name": "telegram",
+      "display_name": "Telegram",
+      "description": "在 Telegram 私聊中接收 Agentre 会话通知、直接回复 agent、点按钮允许一次或拒绝审批，以及开启新会话。",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0yMSA0TDMgMTEuMmw2LjYgMi4zTDE5IDYuNWwtNyA5LjF2NC40bDMuNS0zLjEgNC4xIDIuMUwyMSA0eiIvPgo8L3N2Zz4K",
+      "path": "telegram",
+      "manifest": {
+        "servers": [
+          {
+            "name": "telegram",
+            "type": "stdio",
+            "command": "node",
+            "args": [
+              "${PLUGIN_ROOT}/server.mjs"
+            ],
+            "env_keys": [
+              "PLUGIN_DATA"
+            ]
+          }
+        ],
+        "config": [
+          {
+            "key": "TELEGRAM_BOT_TOKEN",
+            "title": "机器人令牌",
+            "description": "通过 @BotFather 创建机器人后获取的 Bot Token",
+            "type": "string",
+            "secret": true,
+            "required": true
+          }
+        ],
+        "events": [
+          "app.stopped",
+          "session.failed",
+          "session.waiting",
+          "turn.ended"
+        ],
+        "event_body": true,
+        "callbacks": [
+          "approve",
+          "create",
+          "reply"
+        ],
+        "domains": [
+          "api.telegram.org"
+        ],
+        "permissions": [
+          "network",
+          "subprocess"
+        ],
+        "display_name": "Telegram",
+        "publisher": "Agentre",
+        "categories": [
+          "collab"
+        ],
+        "placement": "device"
+      }
+    },
+    {
+      "id": "feishu",
+      "kind": "plugin",
+      "name": "feishu",
+      "display_name": "飞书",
+      "description": "通过飞书官方长连接在单聊中接收 Agentre 通知、交互卡片一键允许一次或拒绝审批、回复会话与开启新会话。",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik00IDE5YzItNyA4LTEyIDE2LTE0LTIgNi01IDExLTExIDEzbC01IDF6Ii8+CiAgPHBhdGggZD0iTTkgMTRsNS01Ii8+Cjwvc3ZnPgo=",
+      "path": "feishu",
+      "manifest": {
+        "servers": [
+          {
+            "name": "feishu",
+            "type": "stdio",
+            "command": "node",
+            "args": [
+              "${PLUGIN_ROOT}/server.mjs"
+            ],
+            "env_keys": [
+              "PLUGIN_DATA"
+            ]
+          }
+        ],
+        "config": [
+          {
+            "key": "FEISHU_APP_ID",
+            "title": "应用 ID（App ID）",
+            "description": "飞书开放平台自建应用的 App ID（通常以 cli_ 开头）",
+            "type": "string",
+            "required": true
+          },
+          {
+            "key": "FEISHU_APP_SECRET",
+            "title": "应用密钥（App Secret）",
+            "description": "飞书开放平台自建应用的 App Secret",
+            "type": "string",
+            "secret": true,
+            "required": true
+          }
+        ],
+        "events": [
+          "app.stopped",
+          "session.failed",
+          "session.waiting",
+          "turn.ended"
+        ],
+        "event_body": true,
+        "callbacks": [
+          "approve",
+          "create",
+          "reply"
+        ],
+        "domains": [
+          "open.feishu.cn"
+        ],
+        "permissions": [
+          "network",
+          "subprocess"
+        ],
+        "display_name": "飞书",
+        "publisher": "Agentre",
+        "categories": [
+          "collab"
+        ],
+        "placement": "device"
+      }
+    },
+    {
+      "id": "ntfy",
+      "kind": "plugin",
+      "name": "ntfy",
+      "display_name": "ntfy",
+      "description": "将 Agentre 会话完成、等待审批、出错与运行状态推送到 ntfy 主题，支持自建服务与访问令牌。",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0xOCA4YTYgNiAwIDEgMC0xMiAwYzAgNy0zIDktMyA5aDE4cy0zLTItMy05Ii8+CiAgPHBhdGggZD0iTTEzLjczIDIxYTIgMiAwIDAgMS0zLjQ2IDAiLz4KICA8cGF0aCBkPSJNMTkgNGE5IDkgMCAwIDEgMiA0Ii8+Cjwvc3ZnPgo=",
+      "path": "ntfy",
+      "manifest": {
+        "servers": [
+          {
+            "name": "ntfy",
+            "type": "stdio",
+            "command": "node",
+            "args": [
+              "${PLUGIN_ROOT}/server.mjs"
+            ],
+            "env_keys": [
+              "PLUGIN_DATA"
+            ]
+          }
+        ],
+        "config": [
+          {
+            "key": "NTFY_SERVER_URL",
+            "title": "服务器地址",
+            "description": "ntfy 服务地址，默认 https://ntfy.sh，也可填写自建实例地址",
+            "type": "string",
+            "required": true,
+            "default": "https://ntfy.sh"
+          },
+          {
+            "key": "NTFY_TOPIC",
+            "title": "主题名称",
+            "description": "用于接收通知的 ntfy 主题（建议使用不易被猜到的随机名称）",
+            "type": "string",
+            "required": true
+          },
+          {
+            "key": "NTFY_TOKEN",
+            "title": "访问令牌",
+            "description": "受保护主题所需的 Bearer 访问令牌，公开主题可留空",
+            "type": "string",
+            "secret": true
+          }
+        ],
+        "events": [
+          "app.stopped",
+          "session.failed",
+          "session.waiting",
+          "turn.ended"
+        ],
+        "event_body": true,
+        "domains": [
+          "ntfy.sh"
+        ],
+        "permissions": [
+          "network"
+        ],
+        "display_name": "ntfy",
+        "publisher": "Agentre",
+        "categories": [
+          "collab"
+        ],
+        "placement": "device"
+      }
+    },
+    {
+      "id": "github",
+      "kind": "plugin",
+      "name": "github",
+      "display_name": "GitHub",
+      "description": "使用个人访问令牌查询与管理 GitHub 仓库、代码、Issue、Pull Request 与通知",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "dev"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPGNpcmNsZSBjeD0iNyIgY3k9IjYiIHI9IjIuNSIgLz4KICA8Y2lyY2xlIGN4PSIxNyIgY3k9IjYiIHI9IjIuNSIgLz4KICA8Y2lyY2xlIGN4PSI3IiBjeT0iMTgiIHI9IjIuNSIgLz4KICA8cGF0aCBkPSJNNyA4LjV2NyIgLz4KICA8cGF0aCBkPSJNMTcgOC41YzAgNC41LTEwIDIuNS0xMCA3IiAvPgo8L3N2Zz4K",
+      "path": "github",
+      "manifest": {
+        "servers": [
+          {
+            "name": "github",
+            "type": "stdio",
+            "command": "node",
+            "args": [
+              "${PLUGIN_ROOT}/server.mjs"
+            ]
+          }
+        ],
+        "config": [
+          {
+            "key": "TOKEN",
+            "title": "个人访问令牌",
+            "description": "GitHub Personal Access Token（支持 Fine-grained 或 Classic），仅保存在当前设备。",
+            "type": "string",
+            "secret": true,
+            "required": true
+          },
+          {
+            "key": "API_BASE",
+            "title": "API 地址",
+            "description": "GitHub REST API 根地址；使用 GitHub Enterprise Server 时可修改。",
+            "type": "string",
+            "default": "https://api.github.com"
+          }
+        ],
+        "domains": [
+          "api.github.com"
+        ],
+        "permissions": [
+          "network"
+        ],
+        "display_name": "GitHub",
+        "publisher": "Agentre",
+        "categories": [
+          "dev"
+        ],
+        "placement": "session"
+      }
+    },
+    {
+      "id": "linear",
+      "kind": "plugin",
+      "name": "linear",
+      "display_name": "Linear",
+      "description": "连接 Linear 官方远程 MCP 服务，查看与管理任务、项目和周期",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMyIgLz4KICA8cGF0aCBkPSJNNyA5aDYiIC8+CiAgPHBhdGggZD0iTTcgMTNoMTAiIC8+CiAgPHBhdGggZD0iTTcgMTdoNCIgLz4KICA8Y2lyY2xlIGN4PSIxNyIgY3k9IjkiIHI9IjEuMjUiIGZpbGw9ImN1cnJlbnRDb2xvciIgc3Ryb2tlPSJub25lIiAvPgo8L3N2Zz4K",
+      "path": "linear",
+      "manifest": {
+        "servers": [
+          {
+            "name": "linear",
+            "type": "http",
+            "url": "https://mcp.linear.app/mcp"
+          }
+        ],
+        "domains": [
+          "mcp.linear.app"
+        ],
+        "permissions": [
+          "network"
+        ],
+        "display_name": "Linear",
+        "publisher": "Agentre",
+        "categories": [
+          "collab"
+        ],
+        "placement": "session"
+      }
+    },
+    {
+      "id": "browser",
+      "kind": "plugin",
+      "name": "browser",
+      "display_name": "本机浏览器",
+      "description": "经 Chrome 144+ 自带的远程调试授权查看与操作正在使用的标签页",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "dev"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMi41IiAvPgogIDxwYXRoIGQ9Ik0zIDloMTgiIC8+CiAgPGNpcmNsZSBjeD0iNyIgY3k9IjYuNSIgcj0iMC42IiBmaWxsPSJjdXJyZW50Q29sb3IiIHN0cm9rZT0ibm9uZSIgLz4KICA8Y2lyY2xlIGN4PSIxMCIgY3k9IjYuNSIgcj0iMC42IiBmaWxsPSJjdXJyZW50Q29sb3IiIHN0cm9rZT0ibm9uZSIgLz4KICA8cGF0aCBkPSJNOCAxNGg4IiAvPgo8L3N2Zz4K",
+      "path": "browser",
+      "manifest": {
+        "servers": [
+          {
+            "name": "browser",
+            "type": "stdio",
+            "command": "node",
+            "args": [
+              "${PLUGIN_ROOT}/server.mjs"
+            ]
+          }
+        ],
+        "config": [
+          {
+            "key": "CHROME_USER_DATA",
+            "title": "Chrome 用户数据目录",
+            "description": "可选。留空时按系统默认路径定位 Chrome 用户数据目录并读取 DevToolsActivePort。",
+            "type": "string"
+          }
+        ],
+        "permissions": [
+          "network"
+        ],
+        "display_name": "本机浏览器",
+        "publisher": "Agentre",
+        "categories": [
+          "dev"
+        ],
+        "placement": "device"
+      }
+    },
+    {
+      "id": "database",
+      "kind": "plugin",
+      "name": "database",
+      "display_name": "数据库查询",
+      "description": "在只读事务中查询 PostgreSQL 与 MySQL 数据库，支持浏览表结构并在可排序表格页面中分析结果",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "dev"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPGVsbGlwc2UgY3g9IjEyIiBjeT0iNS41IiByeD0iNy41IiByeT0iMyIgLz4KICA8cGF0aCBkPSJNNC41IDUuNXYxM2MwIDEuNjYgMy4zNiAzIDcuNSAzczcuNS0xLjM0IDcuNS0zdi0xMyIgLz4KICA8cGF0aCBkPSJNNC41IDEyYzAgMS42NiAzLjM2IDMgNy41IDNzNy41LTEuMzQgNy41LTMiIC8+Cjwvc3ZnPgo=",
+      "path": "database",
+      "manifest": {
+        "servers": [
+          {
+            "name": "database",
+            "type": "stdio",
+            "command": "node",
+            "args": [
+              "${PLUGIN_ROOT}/dist/server.mjs"
+            ]
+          }
+        ],
+        "config": [
+          {
+            "key": "URL",
+            "title": "数据库连接地址",
+            "description": "PostgreSQL（postgres:// 或 postgresql://）或 MySQL（mysql://）连接地址，仅保存在当前设备。",
+            "type": "string",
+            "secret": true,
+            "required": true
+          },
+          {
+            "key": "MAX_ROWS",
+            "title": "单次最大返回行数",
+            "description": "单次查询最多返回的行数，默认 200，硬上限 2000。",
+            "type": "number",
+            "default": "200"
+          }
+        ],
+        "permissions": [
+          "network"
+        ],
+        "display_name": "数据库查询",
+        "publisher": "Agentre",
+        "categories": [
+          "dev"
+        ],
+        "placement": "session"
+      }
+    }
+  ],
+  "apps": [
+    {
+      "id": "status-panel",
+      "kind": "app",
+      "name": "状态面板",
+      "description": "定时检查服务与网址的可用性、记录 24 小时历史趋势，并在异常时通过 agent 协助排查；分享给访客时自动切换为只读视图。",
+      "version": "0.1.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxyZWN0IHg9IjMiIHk9IjQiIHdpZHRoPSIxOCIgaGVpZ2h0PSIxNiIgcng9IjIuNSIvPgogIDxwYXRoIGQ9Ik02LjUgMTNoMi4ybDEuOC00LjUgMi42IDcgMS45LTMuNWgyLjUiLz4KPC9zdmc+Cg==",
+      "path": "status-panel",
+      "app_kind": "program",
+      "run": [
+        "node",
+        "server.mjs"
+      ],
+      "entry": "/",
+      "autostart": true,
+      "config": [
+        {
+          "key": "CHECK_INTERVAL_SECONDS",
+          "title": "检查间隔（秒）",
+          "description": "定时巡检监控目标的时间间隔（秒），范围 5–3600，默认 60。",
+          "type": "number",
+          "default": "60"
+        },
+        {
+          "key": "TIMEOUT_SECONDS",
+          "title": "单次超时（秒）",
+          "description": "单次 HTTP 探测超时时间（秒），范围 1–60，默认 10。",
+          "type": "number",
+          "default": "10"
+        }
+      ],
+      "uses_agents": true,
+      "visitor_aware": true
+    }
+  ]
+}
