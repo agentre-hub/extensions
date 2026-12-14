@@ -11,7 +11,7 @@
       "categories": [
         "collab"
       ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0yMSA0TDMgMTEuMmw2LjYgMi4zTDE5IDYuNWwtNyA5LjF2NC40bDMuNS0zLjEgNC4xIDIuMUwyMSA0eiIvPgo8L3N2Zz4K",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzIyOUVEOSIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cGF0aCBkPSJNMjEgNEwzIDExLjJsNi42IDIuM0wxOSA2LjVsLTcgOS4xdjQuNGwzLjUtMy4xIDQuMSAyLjFMMjEgNHoiLz4KICA8L2c+Cjwvc3ZnPgo=",
       "path": "telegram",
       "manifest": {
         "servers": [
@@ -75,7 +75,7 @@
       "categories": [
         "collab"
       ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik00IDE5YzItNyA4LTEyIDE2LTE0LTIgNi01IDExLTExIDEzbC01IDF6Ii8+CiAgPHBhdGggZD0iTTkgMTRsNS01Ii8+Cjwvc3ZnPgo=",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzMzNzBGRiIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cGF0aCBkPSJNNCAxOWMyLTcgOC0xMiAxNi0xNC0yIDYtNSAxMS0xMSAxM2wtNSAxeiIvPgogICAgPHBhdGggZD0iTTkgMTRsNS01Ii8+CiAgPC9nPgo8L3N2Zz4K",
       "path": "feishu",
       "manifest": {
         "servers": [
@@ -146,7 +146,7 @@
       "categories": [
         "collab"
       ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0xOCA4YTYgNiAwIDEgMC0xMiAwYzAgNy0zIDktMyA5aDE4cy0zLTItMy05Ii8+CiAgPHBhdGggZD0iTTEzLjczIDIxYTIgMiAwIDAgMS0zLjQ2IDAiLz4KICA8cGF0aCBkPSJNMTkgNGE5IDkgMCAwIDEgMiA0Ii8+Cjwvc3ZnPgo=",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzJGODU3NyIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cGF0aCBkPSJNMTggOGE2IDYgMCAxIDAtMTIgMGMwIDctMyA5LTMgOWgxOHMtMy0yLTMtOSIvPgogICAgPHBhdGggZD0iTTEzLjczIDIxYTIgMiAwIDAgMS0zLjQ2IDAiLz4KICAgIDxwYXRoIGQ9Ik0xOSA0YTkgOSAwIDAgMSAyIDQiLz4KICA8L2c+Cjwvc3ZnPgo=",
       "path": "ntfy",
       "manifest": {
         "servers": [
@@ -218,7 +218,7 @@
       "categories": [
         "dev"
       ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPGNpcmNsZSBjeD0iNyIgY3k9IjYiIHI9IjIuNSIgLz4KICA8Y2lyY2xlIGN4PSIxNyIgY3k9IjYiIHI9IjIuNSIgLz4KICA8Y2lyY2xlIGN4PSI3IiBjeT0iMTgiIHI9IjIuNSIgLz4KICA8cGF0aCBkPSJNNyA4LjV2NyIgLz4KICA8cGF0aCBkPSJNMTcgOC41YzAgNC41LTEwIDIuNS0xMCA3IiAvPgo8L3N2Zz4K",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzNENDQ0RCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPGNpcmNsZSBjeD0iNyIgY3k9IjYiIHI9IjIuNSIgLz4KICAgIDxjaXJjbGUgY3g9IjE3IiBjeT0iNiIgcj0iMi41IiAvPgogICAgPGNpcmNsZSBjeD0iNyIgY3k9IjE4IiByPSIyLjUiIC8+CiAgICA8cGF0aCBkPSJNNyA4LjV2NyIgLz4KICAgIDxwYXRoIGQ9Ik0xNyA4LjVjMCA0LjUtMTAgMi41LTEwIDciIC8+CiAgPC9nPgo8L3N2Zz4K",
       "path": "github",
       "manifest": {
         "servers": [
@@ -273,7 +273,7 @@
       "categories": [
         "collab"
       ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMyIgLz4KICA8cGF0aCBkPSJNNyA5aDYiIC8+CiAgPHBhdGggZD0iTTcgMTNoMTAiIC8+CiAgPHBhdGggZD0iTTcgMTdoNCIgLz4KICA8Y2lyY2xlIGN4PSIxNyIgY3k9IjkiIHI9IjEuMjUiIGZpbGw9ImN1cnJlbnRDb2xvciIgc3Ryb2tlPSJub25lIiAvPgo8L3N2Zz4K",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzVFNkFEMiIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMyIgLz4KICAgIDxwYXRoIGQ9Ik03IDloNiIgLz4KICAgIDxwYXRoIGQ9Ik03IDEzaDEwIiAvPgogICAgPHBhdGggZD0iTTcgMTdoNCIgLz4KICAgIDxjaXJjbGUgY3g9IjE3IiBjeT0iOSIgcj0iMS4yNSIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSJub25lIiAvPgogIDwvZz4KPC9zdmc+Cg==",
       "path": "linear",
       "manifest": {
         "servers": [
@@ -308,7 +308,7 @@
       "categories": [
         "dev"
       ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMi41IiAvPgogIDxwYXRoIGQ9Ik0zIDloMTgiIC8+CiAgPGNpcmNsZSBjeD0iNyIgY3k9IjYuNSIgcj0iMC42IiBmaWxsPSJjdXJyZW50Q29sb3IiIHN0cm9rZT0ibm9uZSIgLz4KICA8Y2lyY2xlIGN4PSIxMCIgY3k9IjYuNSIgcj0iMC42IiBmaWxsPSJjdXJyZW50Q29sb3IiIHN0cm9rZT0ibm9uZSIgLz4KICA8cGF0aCBkPSJNOCAxNGg4IiAvPgo8L3N2Zz4K",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzFBNzNFOCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMi41IiAvPgogICAgPHBhdGggZD0iTTMgOWgxOCIgLz4KICAgIDxjaXJjbGUgY3g9IjciIGN5PSI2LjUiIHI9IjAuNiIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSJub25lIiAvPgogICAgPGNpcmNsZSBjeD0iMTAiIGN5PSI2LjUiIHI9IjAuNiIgZmlsbD0iI2ZmZiIgc3Ryb2tlPSJub25lIiAvPgogICAgPHBhdGggZD0iTTggMTRoOCIgLz4KICA8L2c+Cjwvc3ZnPgo=",
       "path": "browser",
       "manifest": {
         "servers": [
@@ -351,7 +351,7 @@
       "categories": [
         "dev"
       ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CiAgPGVsbGlwc2UgY3g9IjEyIiBjeT0iNS41IiByeD0iNy41IiByeT0iMyIgLz4KICA8cGF0aCBkPSJNNC41IDUuNXYxM2MwIDEuNjYgMy4zNiAzIDcuNSAzczcuNS0xLjM0IDcuNS0zdi0xMyIgLz4KICA8cGF0aCBkPSJNNC41IDEyYzAgMS42NiAzLjM2IDMgNy41IDNzNy41LTEuMzQgNy41LTMiIC8+Cjwvc3ZnPgo=",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzBFOEE3QiIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPGVsbGlwc2UgY3g9IjEyIiBjeT0iNS41IiByeD0iNy41IiByeT0iMyIgLz4KICAgIDxwYXRoIGQ9Ik00LjUgNS41djEzYzAgMS42NiAzLjM2IDMgNy41IDNzNy41LTEuMzQgNy41LTN2LTEzIiAvPgogICAgPHBhdGggZD0iTTQuNSAxMmMwIDEuNjYgMy4zNiAzIDcuNSAzczcuNS0xLjM0IDcuNS0zIiAvPgogIDwvZz4KPC9zdmc+Cg==",
       "path": "database",
       "manifest": {
         "servers": [
@@ -400,7 +400,7 @@
       "name": "状态面板",
       "description": "定时检查服务与网址的可用性、记录 24 小时历史趋势，并在异常时通过 agent 协助排查；分享给访客时自动切换为只读视图。",
       "version": "0.1.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxyZWN0IHg9IjMiIHk9IjQiIHdpZHRoPSIxOCIgaGVpZ2h0PSIxNiIgcng9IjIuNSIvPgogIDxwYXRoIGQ9Ik02LjUgMTNoMi4ybDEuOC00LjUgMi42IDcgMS45LTMuNWgyLjUiLz4KPC9zdmc+Cg==",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI0MyNTcwQyIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cmVjdCB4PSIzIiB5PSI0IiB3aWR0aD0iMTgiIGhlaWdodD0iMTYiIHJ4PSIyLjUiLz4KICAgIDxwYXRoIGQ9Ik02LjUgMTNoMi4ybDEuOC00LjUgMi42IDcgMS45LTMuNWgyLjUiLz4KICA8L2c+Cjwvc3ZnPgo=",
       "path": "status-panel",
       "app_kind": "program",
       "run": [
