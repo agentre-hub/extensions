@@ -1,0 +1,42 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
+  "name": "browser",
+  "version": "0.1.0",
+  "description": "经 Chrome 144+ 自带的远程调试授权查看与操作正在使用的标签页",
+  "author": {
+    "name": "Agentre"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "browser",
+    "chrome",
+    "cdp",
+    "tabs",
+    "automation"
+  ],
+  "extensions": {
+    "com.agentrehub": {
+      "displayName": "本机浏览器",
+      "icon": "./icon.svg",
+      "publisher": "Agentre",
+      "categories": [
+        "dev"
+      ],
+      "placement": "device",
+      "permissions": [
+        "network"
+      ],
+      "domains": [],
+      "config": {
+        "CHROME_USER_DATA": {
+          "title": "Chrome 用户数据目录",
+          "description": "可选。留空时按系统默认路径定位 Chrome 用户数据目录并读取 DevToolsActivePort。",
+          "type": "string",
+          "secret": false,
+          "required": false,
+          "default": ""
+        }
+      }
+    }
+  }
+}
