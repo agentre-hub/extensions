@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/mcp.json",
+  "mcpServers": {
+    "database": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/server.mjs"
+      ]
+    }
+  }
+}

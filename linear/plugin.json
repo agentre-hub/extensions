@@ -1,0 +1,33 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
+  "name": "linear",
+  "version": "0.1.0",
+  "description": "连接 Linear 官方远程 MCP 服务，查看与管理任务、项目和周期",
+  "author": {
+    "name": "Agentre"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "linear",
+    "issues",
+    "projects",
+    "tasks"
+  ],
+  "extensions": {
+    "com.agentrehub": {
+      "displayName": "Linear",
+      "icon": "./icon.svg",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "placement": "session",
+      "permissions": [
+        "network"
+      ],
+      "domains": [
+        "mcp.linear.app"
+      ]
+    }
+  }
+}

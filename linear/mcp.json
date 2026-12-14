@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/mcp.json",
+  "mcpServers": {
+    "linear": {
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp"
+    }
+  }
+}

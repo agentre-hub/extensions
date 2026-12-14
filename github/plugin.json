@@ -1,0 +1,52 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
+  "name": "github",
+  "version": "0.1.0",
+  "description": "使用个人访问令牌查询与管理 GitHub 仓库、代码、Issue、Pull Request 与通知",
+  "author": {
+    "name": "Agentre"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "github",
+    "git",
+    "issues",
+    "pull-requests",
+    "code"
+  ],
+  "extensions": {
+    "com.agentrehub": {
+      "displayName": "GitHub",
+      "icon": "./icon.svg",
+      "publisher": "Agentre",
+      "categories": [
+        "dev"
+      ],
+      "placement": "session",
+      "permissions": [
+        "network"
+      ],
+      "domains": [
+        "api.github.com"
+      ],
+      "config": {
+        "TOKEN": {
+          "title": "个人访问令牌",
+          "description": "GitHub Personal Access Token（支持 Fine-grained 或 Classic），仅保存在当前设备。",
+          "type": "string",
+          "secret": true,
+          "required": true,
+          "default": ""
+        },
+        "API_BASE": {
+          "title": "API 地址",
+          "description": "GitHub REST API 根地址；使用 GitHub Enterprise Server 时可修改。",
+          "type": "string",
+          "secret": false,
+          "required": false,
+          "default": "https://api.github.com"
+        }
+      }
+    }
+  }
+}

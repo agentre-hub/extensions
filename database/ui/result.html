@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数据库查询结果</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --fg: var(--foreground, var(--color-text-primary, #1f2328));
+      --muted: var(--muted-foreground, var(--color-text-secondary, #59636e));
+      --accent: var(--primary, var(--color-text-info, #0969da));
+      --accent-soft: var(--primary-soft, var(--color-background-info, rgba(9, 105, 218, 0.1)));
+      --surface: var(--field-fill, var(--color-background-secondary, rgba(127, 127, 127, 0.06)));
+      --warn: var(--status-waiting, var(--color-text-warning, #9a6700));
+      --border: color-mix(in srgb, var(--fg) 14%, transparent);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 10px 12px; background: transparent; color: var(--fg);
+      font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+    }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+    .badge { padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); font-weight: 500; }
+    .btn {
+      appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+      border-radius: 6px; padding: 5px 10px; font: 500 12px/1.3 inherit; cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:focus-visible, th button:focus-visible, .wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .wrap { overflow: auto; max-height: 440px; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--border); text-align: left; padding: 0; white-space: nowrap; }
+    th button {
+      width: 100%; display: flex; align-items: center; gap: 4px; padding: 7px 10px;
+      border: 0; background: transparent; color: var(--fg); font: 600 12.5px/1.3 inherit; text-align: left; cursor: pointer;
+    }
+    th button:hover { background: var(--accent-soft); }
+    .col-type { font-weight: 400; font-size: 11px; color: var(--muted); }
+    .sort-ind { margin-left: auto; font-size: 11px; color: var(--accent); }
+    tbody td {
+      padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top;
+      max-width: 360px; overflow-wrap: anywhere; white-space: pre-wrap; font-variant-numeric: tabular-nums;
+    }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover td { background: var(--surface); }
+    .null-val { color: var(--muted); font-style: italic; }
+    .empty { padding: 18px 12px; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div class="meta">
+      <span id="summary">等待查询结果…</span>
+      <span id="trunc-badge" class="badge" hidden>结果已截断</span>
+    </div>
+    <button id="ask-btn" class="btn" type="button" disabled>让 agent 继续分析</button>
+  </div>
+  <div id="table-wrap" class="wrap" tabindex="0" role="region" aria-label="数据库查询结果表格">
+    <div id="empty" class="empty">正在等待查询结果…</div>
+    <table id="grid" hidden><thead id="thead"></thead><tbody id="tbody"></tbody></table>
+  </div>
+  <script>
+    (() => {
+      const INIT_ID = 'db-ui-init-1';
+      let rpcSeq = 2;
+      let state = { columns: [], rows: [], truncated: false };
+      let sortCol = -1;
+      let sortDir = 0;
+
+      const summaryEl = document.getElementById('summary');
+      const truncEl = document.getElementById('trunc-badge');
+      const askBtn = document.getElementById('ask-btn');
+      const emptyEl = document.getElementById('empty');
+      const gridEl = document.getElementById('grid');
+      const theadEl = document.getElementById('thead');
+      const tbodyEl = document.getElementById('tbody');
+
+      const post = (msg) => { try { window.parent.postMessage(msg, '*'); } catch {} };
+      const reportSize = () => post({ jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { height: Math.ceil(document.documentElement.scrollHeight || 80) } });
+
+      const applyHostContext = (ctx) => {
+        if (!ctx || typeof ctx !== 'object') return;
+        if (ctx.theme === 'dark' || ctx.theme === 'light') document.documentElement.style.colorScheme = ctx.theme;
+        const vars = ctx.styles && ctx.styles.variables;
+        if (vars && typeof vars === 'object') {
+          for (const [k, v] of Object.entries(vars)) {
+            if (k.startsWith('--') && typeof v === 'string') document.documentElement.style.setProperty(k, v);
+          }
+        }
+      };
+
+      const INT_RE = /^[+-]?\d+$/;
+      const NUM_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+      const compareCells = (a, b) => {
+        const sa = String(a).trim(), sb = String(b).trim();
+        if (INT_RE.test(sa) && INT_RE.test(sb)) {
+          const ba = BigInt(sa), bb = BigInt(sb);
+          return ba < bb ? -1 : ba > bb ? 1 : 0;
+        }
+        if (NUM_RE.test(sa) && NUM_RE.test(sb)) {
+          const na = Number(sa), nb = Number(sb);
+          if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na < nb ? -1 : 1;
+        }
+        return sa.localeCompare(sb, undefined, { numeric: true, sensitivity: 'base' });
+      };
+
+      const render = () => {
+        const { columns, rows, truncated } = state;
+        summaryEl.textContent = `共 ${rows.length} 行 · ${columns.length} 列`;
+        truncEl.hidden = !truncated;
+        askBtn.disabled = columns.length === 0;
+        theadEl.replaceChildren();
+        tbodyEl.replaceChildren();
+
+        if (columns.length === 0) {
+          gridEl.hidden = true;
+          emptyEl.hidden = false;
+          emptyEl.textContent = '查询未返回列数据。';
+          reportSize();
+          return;
+        }
+
+        const headRow = document.createElement('tr');
+        columns.forEach((col, idx) => {
+          const th = document.createElement('th');
+          th.scope = 'col';
+          th.setAttribute('aria-sort', sortCol === idx ? (sortDir === 1 ? 'ascending' : 'descending') : 'none');
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = col.name || `col_${idx + 1}`;
+          btn.appendChild(nameSpan);
+          if (col.type) {
+            const typeSpan = document.createElement('span');
+            typeSpan.className = 'col-type';
+            typeSpan.textContent = col.type;
+            btn.appendChild(typeSpan);
+          }
+          const ind = document.createElement('span');
+          ind.className = 'sort-ind';
+          ind.setAttribute('aria-hidden', 'true');
+          ind.textContent = sortCol === idx ? (sortDir === 1 ? '▲' : '▼') : '';
+          btn.appendChild(ind);
+          btn.addEventListener('click', () => {
+            if (sortCol !== idx) { sortCol = idx; sortDir = 1; }
+            else if (sortDir === 1) { sortDir = -1; }
+            else { sortCol = -1; sortDir = 0; }
+            render();
+          });
+          th.appendChild(btn);
+          headRow.appendChild(th);
+        });
+        theadEl.appendChild(headRow);
+
+        const displayRows = rows.slice();
+        if (sortCol >= 0 && sortDir !== 0) {
+          displayRows.sort((r1, r2) => {
+            const a = r1[sortCol] ?? null;
+            const b = r2[sortCol] ?? null;
+            if (a === null && b === null) return 0;
+            if (a === null) return 1;
+            if (b === null) return -1;
+            return compareCells(a, b) * sortDir;
+          });
+        }
+
+        if (displayRows.length === 0) {
+          gridEl.hidden = false;
+          emptyEl.hidden = false;
+          emptyEl.textContent = '查询成功，但没有匹配的数据行。';
+          reportSize();
+          return;
+        }
+
+        emptyEl.hidden = true;
+        gridEl.hidden = false;
+        const frag = document.createDocumentFragment();
+        for (const row of displayRows) {
+          const tr = document.createElement('tr');
+          for (let i = 0; i < columns.length; i += 1) {
+            const td = document.createElement('td');
+            const val = row[i];
+            if (val === null || val === undefined) { td.className = 'null-val'; td.textContent = 'NULL'; }
+            else { td.textContent = String(val); }
+            tr.appendChild(td);
+          }
+          frag.appendChild(tr);
+        }
+        tbodyEl.appendChild(frag);
+        reportSize();
+      };
+
+      askBtn.addEventListener('click', () => {
+        const colList = state.columns.map((c) => c.name).join('、');
+        const sortNote = sortCol >= 0 && state.columns[sortCol]
+          ? `（当前按「${state.columns[sortCol].name}」${sortDir === 1 ? '升序' : '降序'}排列）`
+          : '';
+        const truncNote = state.truncated ? '，结果因达到行数上限已截断' : '';
+        const text = `请结合上面的查询结果（共 ${state.rows.length} 行，列：${colList}${truncNote}${sortNote}）继续分析关键趋势、异常值与下一步建议查询。`;
+        post({
+          jsonrpc: '2.0',
+          id: 'db-ui-msg-' + rpcSeq++,
+          method: 'ui/message',
+          params: { role: 'user', content: [{ type: 'text', text }] },
+        });
+      });
+
+      window.addEventListener('message', (event) => {
+        if (event.source !== window.parent) return;
+        const msg = event.data;
+        if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return;
+        if (msg.id === INIT_ID && msg.result) {
+          applyHostContext(msg.result.hostContext);
+          post({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+          reportSize();
+          return;
+        }
+        if (msg.method === 'ui/notifications/host-context-changed') { applyHostContext(msg.params); return; }
+        if (msg.method === 'ui/notifications/tool-result') {
+          const sc = msg.params && msg.params.structuredContent;
+          if (sc && Array.isArray(sc.columns) && Array.isArray(sc.rows)) {
+            state = { columns: sc.columns, rows: sc.rows, truncated: Boolean(sc.truncated) };
+            sortCol = -1;
+            sortDir = 0;
+            render();
+          }
+          return;
+        }
+        if ((msg.method === 'ping' || msg.method === 'ui/resource-teardown') && msg.id !== undefined) {
+          post({ jsonrpc: '2.0', id: msg.id, result: {} });
+        }
+      });
+
+      post({
+        jsonrpc: '2.0',
+        id: INIT_ID,
+        method: 'ui/initialize',
+        params: { protocolVersion: '2026-01-26', appInfo: { name: 'agentre-database-result', version: '0.1.0' }, appCapabilities: {} },
+      });
+    })();
+  </script>
+</body>
+</html>

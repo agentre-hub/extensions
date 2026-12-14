@@ -1,0 +1,50 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
+  "name": "database",
+  "version": "0.1.0",
+  "description": "在只读事务中查询 PostgreSQL 与 MySQL 数据库，支持浏览表结构并在可排序表格页面中分析结果",
+  "author": {
+    "name": "Agentre"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "database",
+    "postgres",
+    "postgresql",
+    "mysql",
+    "sql",
+    "readonly"
+  ],
+  "extensions": {
+    "com.agentrehub": {
+      "displayName": "数据库查询",
+      "icon": "./icon.svg",
+      "publisher": "Agentre",
+      "categories": [
+        "dev"
+      ],
+      "placement": "session",
+      "permissions": [
+        "network"
+      ],
+      "domains": [],
+      "config": {
+        "URL": {
+          "title": "数据库连接地址",
+          "description": "PostgreSQL（postgres:// 或 postgresql://）或 MySQL（mysql://）连接地址，仅保存在当前设备。",
+          "type": "string",
+          "secret": true,
+          "required": true
+        },
+        "MAX_ROWS": {
+          "title": "单次最大返回行数",
+          "description": "单次查询最多返回的行数，默认 200，硬上限 2000。",
+          "type": "number",
+          "secret": false,
+          "required": false,
+          "default": "200"
+        }
+      }
+    }
+  }
+}
