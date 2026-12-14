@@ -1,0 +1,49 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
+  "name": "ntfy",
+  "version": "0.1.0",
+  "description": "将 Agentre 会话完成、等待审批、出错与运行状态推送到 ntfy 主题，支持自建服务与访问令牌。",
+  "author": {
+    "name": "Agentre"
+  },
+  "license": "Apache-2.0",
+  "keywords": ["ntfy", "notification", "push", "alerts"],
+  "extensions": {
+    "com.agentrehub": {
+      "displayName": "ntfy",
+      "icon": "./icon.svg",
+      "publisher": "Agentre",
+      "categories": ["collab"],
+      "placement": "device",
+      "permissions": ["network"],
+      "domains": ["ntfy.sh"],
+      "config": {
+        "NTFY_SERVER_URL": {
+          "title": "服务器地址",
+          "description": "ntfy 服务地址，默认 https://ntfy.sh，也可填写自建实例地址",
+          "type": "string",
+          "secret": false,
+          "required": true,
+          "default": "https://ntfy.sh"
+        },
+        "NTFY_TOPIC": {
+          "title": "主题名称",
+          "description": "用于接收通知的 ntfy 主题（建议使用不易被猜到的随机名称）",
+          "type": "string",
+          "secret": false,
+          "required": true
+        },
+        "NTFY_TOKEN": {
+          "title": "访问令牌",
+          "description": "受保护主题所需的 Bearer 访问令牌，公开主题可留空",
+          "type": "string",
+          "secret": true,
+          "required": false
+        }
+      },
+      "events": ["turn.ended", "session.waiting", "session.failed", "app.stopped"],
+      "eventBody": true,
+      "callbacks": []
+    }
+  }
+}

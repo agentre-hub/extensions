@@ -1,0 +1,41 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
+  "name": "feishu",
+  "version": "0.1.0",
+  "description": "通过飞书官方长连接在单聊中接收 Agentre 通知、交互卡片一键允许一次或拒绝审批、回复会话与开启新会话。",
+  "author": {
+    "name": "Agentre"
+  },
+  "license": "Apache-2.0",
+  "keywords": ["feishu", "lark", "bot", "notification", "approval", "chat"],
+  "extensions": {
+    "com.agentrehub": {
+      "displayName": "飞书",
+      "icon": "./icon.svg",
+      "publisher": "Agentre",
+      "categories": ["collab"],
+      "placement": "device",
+      "permissions": ["network", "subprocess"],
+      "domains": ["open.feishu.cn"],
+      "config": {
+        "FEISHU_APP_ID": {
+          "title": "应用 ID（App ID）",
+          "description": "飞书开放平台自建应用的 App ID（通常以 cli_ 开头）",
+          "type": "string",
+          "secret": false,
+          "required": true
+        },
+        "FEISHU_APP_SECRET": {
+          "title": "应用密钥（App Secret）",
+          "description": "飞书开放平台自建应用的 App Secret",
+          "type": "string",
+          "secret": true,
+          "required": true
+        }
+      },
+      "events": ["turn.ended", "session.waiting", "session.failed", "app.stopped"],
+      "eventBody": true,
+      "callbacks": ["reply", "approve", "create"]
+    }
+  }
+}
