@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Agentre 官方只读数据库查询插件（PostgreSQL / MySQL）",
   "license": "Apache-2.0",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=20"
   },

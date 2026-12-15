@@ -12,12 +12,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: database/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
+          cache-dependency-path: database/pnpm-lock.yaml
       - name: Install database test dependencies
         working-directory: database
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: Run unit tests
         run: node --test
       - name: Validate repository manifests and catalog

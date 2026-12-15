@@ -112,11 +112,11 @@ test('dist/server.mjs 与 THIRD_PARTY_LICENSES.txt 为最新构建产物', async
 
     const committedBundle = fs.readFileSync(path.join(DB_DIR, 'dist/server.mjs'), 'utf8');
     const rebuiltBundle = fs.readFileSync(outFile, 'utf8');
-    assert.equal(committedBundle, rebuiltBundle, 'dist/server.mjs 已过时，请运行 npm run build');
+    assert.equal(committedBundle, rebuiltBundle, 'dist/server.mjs 已过时，请运行 pnpm run build');
 
     const committedLic = fs.readFileSync(path.join(DB_DIR, 'THIRD_PARTY_LICENSES.txt'), 'utf8');
     const rebuiltLic = fs.readFileSync(licenseFile, 'utf8');
-    assert.equal(committedLic, rebuiltLic, 'THIRD_PARTY_LICENSES.txt 已过时，请运行 npm run build');
+    assert.equal(committedLic, rebuiltLic, 'THIRD_PARTY_LICENSES.txt 已过时，请运行 pnpm run build');
     assert.ok(committedLic.includes('pg@') && committedLic.includes('mysql2@'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
