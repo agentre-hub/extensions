@@ -268,7 +268,8 @@ test("browser plugin.json、mcp.json、icon.svg 与 README 符合契约", () => 
 
   const svg = fs.readFileSync(path.join(PLUGIN_DIR, "icon.svg"), "utf8");
   assert.match(svg, /<svg\b[^>]*viewBox="/);
-  assert.match(svg, /currentColor/);
+  // 图标自带满幅底色，深色与浅色界面下都看得清。
+  assert.match(svg, /<rect\b[^>]*width="24"[^>]*height="24"[^>]*fill="#[0-9A-Fa-f]{6}"/);
   const readme = fs.readFileSync(path.join(PLUGIN_DIR, "README.md"), "utf8");
   assert.match(readme, /chrome:\/\/inspect\/#remote-debugging/);
 });

@@ -48,10 +48,11 @@ test("linear mcp.json 指向远程 Streamable HTTP 服务且无本地代码", ()
   assert.equal(fs.existsSync(path.join(PLUGIN_DIR, "server.mjs")), false);
 });
 
-test("linear 提供单色友好的 SVG 图标与中文说明文档", () => {
+test("linear 提供带底色的 SVG 图标与中文说明文档", () => {
   const svg = fs.readFileSync(path.join(PLUGIN_DIR, "icon.svg"), "utf8");
   assert.match(svg, /<svg\b[^>]*viewBox="/);
-  assert.match(svg, /currentColor/);
+  // 图标自带满幅底色，深色与浅色界面下都看得清。
+  assert.match(svg, /<rect\b[^>]*width="24"[^>]*height="24"[^>]*fill="#[0-9A-Fa-f]{6}"/);
   assert.doesNotMatch(svg, /<image\b|href=/i);
 
   const readme = fs.readFileSync(path.join(PLUGIN_DIR, "README.md"), "utf8");
