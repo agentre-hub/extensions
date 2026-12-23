@@ -43,6 +43,7 @@ node scripts/check.mjs
 ├── browser/              # 官方插件：本机浏览器
 ├── database/             # 官方插件：数据库查询
 ├── cards/                # 官方界面插件：对话卡片
+├── diagram/              # 官方界面插件：流程图
 └── status-panel/         # 官方应用：状态面板
 ```
 
@@ -70,6 +71,7 @@ node scripts/check.mjs
 - `browser`：经 Chrome 144+ 远程调试授权查看与操作本机正在使用的标签页。
 - `database`：在只读事务中查询 PostgreSQL 与 MySQL 数据库，并在可排序表格页面中分析结果。
 - `cards`：接管对话正文中的 `<card>` 标签，渲染支持当场计算、表单填写、多图查看与答复定格的交互式对话卡片（纯界面插件，设备离线时同样可用）。
+- `diagram`：接管对话正文中的 `mermaid` 与 `mmd` 代码块，使用 `simple-intelligent-ui` 渲染流程图等图表，支持边写边画、点击放大、缩放与查看复制源码（纯界面插件，设备离线时同样可用）。
 
 ### 应用（Apps）
 

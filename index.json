@@ -7,7 +7,8 @@
     { "id": "linear", "path": "linear" },
     { "id": "browser", "path": "browser" },
     { "id": "database", "path": "database" },
-    { "id": "cards", "path": "cards" }
+    { "id": "cards", "path": "cards" },
+    { "id": "diagram", "path": "diagram" }
   ],
   "apps": [
     { "id": "status-panel", "path": "status-panel" }

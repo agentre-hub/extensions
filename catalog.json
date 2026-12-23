@@ -412,13 +412,23 @@
           "collab"
         ],
         "placement": "session",
+        "skills": [
+          "cards"
+        ],
         "ui": {
           "api": 1,
           "entry": {
             "path": "ui/index.html",
-            "sha256": "2cc80a47608541e7ec9f5bb62e0907e9c6af440305215cbf97678dc877825de1",
-            "size": 693986
+            "sha256": "15b0415fe2f5e8690156b0474096c8ee91a1707461756e54d9d756a183be3d24",
+            "size": 698461
           },
+          "assets": [
+            {
+              "path": "ui/mermaid.min.js",
+              "sha256": "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820",
+              "size": 5757583
+            }
+          ],
           "claims": [
             {
               "placement": "tag",
@@ -430,6 +440,57 @@
             "expand",
             "message",
             "open-link",
+            "text"
+          ]
+        }
+      }
+    },
+    {
+      "id": "diagram",
+      "kind": "plugin",
+      "name": "diagram",
+      "display_name": "流程图",
+      "description": "在对话中将 mermaid 与 mmd 代码块渲染为流程图等图表，边写边画、点击放大并可查看复制源码",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzBFNzQ5MCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjciIGhlaWdodD0iNiIgcng9IjEuNSIgLz4KICAgIDxyZWN0IHg9IjE0IiB5PSIzIiB3aWR0aD0iNyIgaGVpZ2h0PSI2IiByeD0iMS41IiAvPgogICAgPHJlY3QgeD0iOC41IiB5PSIxNSIgd2lkdGg9IjciIGhlaWdodD0iNiIgcng9IjEuNSIgLz4KICAgIDxwYXRoIGQ9Ik0xMCA2aDQiIC8+CiAgICA8cGF0aCBkPSJNNi41IDl2M2g1djMiIC8+CiAgICA8cGF0aCBkPSJNMTcuNSA5djNoLTUiIC8+CiAgPC9nPgo8L3N2Zz4K",
+      "path": "diagram",
+      "manifest": {
+        "display_name": "流程图",
+        "publisher": "Agentre",
+        "categories": [
+          "collab"
+        ],
+        "placement": "session",
+        "ui": {
+          "api": 1,
+          "entry": {
+            "path": "ui/index.html",
+            "sha256": "9af5c967798f28ad8f5e0629fbf6448d866867ea7cf479b3da5c2ba94cb3b39f",
+            "size": 423415
+          },
+          "assets": [
+            {
+              "path": "ui/mermaid.js",
+              "sha256": "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820",
+              "size": 5757583
+            }
+          ],
+          "claims": [
+            {
+              "placement": "fence",
+              "name": "mermaid"
+            },
+            {
+              "placement": "fence",
+              "name": "mmd"
+            }
+          ],
+          "actions": [
+            "expand",
             "text"
           ]
         }
