@@ -42,6 +42,7 @@ node scripts/check.mjs
 ├── linear/               # 官方插件：Linear
 ├── browser/              # 官方插件：本机浏览器
 ├── database/             # 官方插件：数据库查询
+├── cards/                # 官方界面插件：对话卡片
 └── status-panel/         # 官方应用：状态面板
 ```
 
@@ -68,6 +69,7 @@ node scripts/check.mjs
 - `linear`：连接 Linear 官方远程 MCP 服务（支持 OAuth 登录），查看与管理任务、项目与周期。
 - `browser`：经 Chrome 144+ 远程调试授权查看与操作本机正在使用的标签页。
 - `database`：在只读事务中查询 PostgreSQL 与 MySQL 数据库，并在可排序表格页面中分析结果。
+- `cards`：接管对话正文中的 `<card>` 标签，渲染支持当场计算、表单填写、多图查看与答复定格的交互式对话卡片（纯界面插件，设备离线时同样可用）。
 
 ### 应用（Apps）
 

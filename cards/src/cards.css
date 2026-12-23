@@ -1,0 +1,258 @@
+/* 对话卡片界面插件样式：将宿主注入的 13 个安全令牌映射到 simple-intelligent-ui 的 --siu-* 变量。 */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  height: auto !important;
+}
+
+.agentre-cards-root {
+  width: 100%;
+  min-width: 0;
+}
+
+.agentre-card-slot {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  overflow-anchor: none;
+}
+
+.hc,
+.hc-card-menu,
+.hc-sheet-mask,
+.hc-lightbox,
+.hc-chart-tip,
+.hc-badge,
+.hc-skeleton-title {
+  --siu-bg: #ffffff;
+  --siu-panel: var(--field-fill, #f6f6f4);
+  --siu-card: #ffffff;
+  --siu-surface: #ffffff;
+  --siu-inner-bg: #ffffff;
+  --siu-input-bg: #ffffff;
+  --siu-field: var(--field-fill, #efefec);
+  --siu-track: color-mix(in srgb, var(--foreground, #18181a) 16%, transparent);
+  --siu-sel: var(--primary-soft, color-mix(in srgb, var(--primary, #0969da) 12%, transparent));
+  --siu-line: color-mix(in srgb, var(--foreground, #18181a) 12%, transparent);
+  --siu-border: 1px solid var(--siu-line);
+  --siu-divider: var(--siu-line);
+  --siu-inner-line: var(--siu-line);
+  --siu-text: var(--foreground, #18181a);
+  --siu-text2: var(--muted-foreground, #6d6d72);
+  --siu-text3: color-mix(in srgb, var(--muted-foreground, #6d6d72) 72%, transparent);
+  --siu-user: var(--primary, #0969da);
+  --siu-utext: #ffffff;
+  --siu-accent: var(--primary, #0969da);
+  --siu-control: var(--primary, #0969da);
+  --siu-focus: var(--primary, #0969da);
+  --siu-ok: var(--status-running, #22a065);
+  --siu-live: var(--primary, #0969da);
+  --siu-warn: var(--status-waiting, #b45309);
+  --siu-danger: var(--status-error, #d92d20);
+  --siu-shadow: rgba(0, 0, 0, 0.08);
+  --siu-font-family: inherit;
+
+  --siu-fs-xs: 11px;
+  --siu-fs-sm: 12px;
+  --siu-fs-md: 13px;
+  --siu-fs-base: 14px;
+  --siu-fs-lg: 15px;
+
+  --siu-chart-0: var(--agent-1, #3b82f6);
+  --siu-chart-1: var(--agent-12, #14b8a6);
+  --siu-chart-2: var(--agent-10, #f59e0b);
+  --siu-chart-3: var(--agent-16, #a855f7);
+  --siu-chart-4: var(--agent-4, #ef4444);
+  --siu-chart-5: var(--primary, #0969da);
+  --siu-chart-6: var(--status-running, #22a065);
+  --siu-chart-7: var(--status-waiting, #b45309);
+}
+
+:is(.dark, [data-theme="dark"])
+  :is(
+    .hc,
+    .hc-card-menu,
+    .hc-sheet-mask,
+    .hc-lightbox,
+    .hc-chart-tip,
+    .hc-badge,
+    .hc-skeleton-title
+  ),
+:is(
+  .hc,
+  .hc-card-menu,
+  .hc-sheet-mask,
+  .hc-lightbox,
+  .hc-chart-tip,
+  .hc-badge
+)[data-theme="dark"] {
+  --siu-bg: #18181b;
+  --siu-panel: var(--field-fill, #242429);
+  --siu-card: #1f1f23;
+  --siu-surface: #1f1f23;
+  --siu-inner-bg: #1f1f23;
+  --siu-input-bg: #18181b;
+  --siu-field: var(--field-fill, #26262b);
+  --siu-track: color-mix(in srgb, var(--foreground, #ececed) 20%, transparent);
+  --siu-sel: var(--primary-soft, color-mix(in srgb, var(--primary, #58a6ff) 20%, transparent));
+  --siu-line: color-mix(in srgb, var(--foreground, #ececed) 14%, transparent);
+  --siu-border: 1px solid var(--siu-line);
+  --siu-divider: var(--siu-line);
+  --siu-inner-line: var(--siu-line);
+  --siu-text: var(--foreground, #ececed);
+  --siu-text2: var(--muted-foreground, #a1a1a7);
+  --siu-text3: color-mix(in srgb, var(--muted-foreground, #a1a1a7) 72%, transparent);
+  --siu-user: var(--primary, #58a6ff);
+  --siu-utext: #ffffff;
+  --siu-accent: var(--primary, #58a6ff);
+  --siu-control: var(--primary, #58a6ff);
+  --siu-focus: var(--primary, #58a6ff);
+  --siu-ok: var(--status-running, #3fb950);
+  --siu-live: var(--primary, #58a6ff);
+  --siu-warn: var(--status-waiting, #f0b429);
+  --siu-danger: var(--status-error, #f85149);
+  --siu-shadow: rgba(0, 0, 0, 0.42);
+}
+
+.hc :is(.hob-chip.on, .hob-chip.active) {
+  background: var(--primary, var(--siu-user));
+  color: var(--siu-utext);
+}
+
+.hc:not(.hc-disabled) .hc-checker input:checked {
+  background: var(--primary, var(--siu-user));
+}
+
+.hc:not(.hc-disabled) .hc-checker input:checked::after {
+  background: var(--siu-utext);
+}
+
+/* 窄容器（< 480px）单列折叠，容器查询与宿主宽度属性双重兜底。 */
+@container (max-width: 479px) {
+  .hc .hc-columns {
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: 1fr;
+  }
+
+  .hc .hc-stats {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .hc .hc-share-ring .hc-share-ring-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.agentre-cards-root[data-narrow="true"] .hc .hc-columns {
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: 1fr;
+}
+
+.agentre-cards-root[data-narrow="true"] .hc .hc-stats {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.agentre-cards-root[data-narrow="true"] .hc .hc-share-ring .hc-share-ring-body {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* 放大模式下的图片查看器 */
+.agentre-image-viewer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 320px;
+  padding: 16px;
+  gap: 12px;
+  box-sizing: border-box;
+  color: var(--foreground, #18181a);
+  background: transparent;
+}
+
+.agentre-image-viewer-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #18181a) 16%, transparent);
+  background: var(--field-fill, rgba(127, 127, 127, 0.12));
+  color: inherit;
+  cursor: pointer;
+}
+
+.agentre-image-viewer-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.agentre-image-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.agentre-image-viewer-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted-foreground, #6d6d72);
+}
+
+.agentre-image-viewer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--foreground, #18181a) 16%, transparent);
+  background: var(--field-fill, rgba(127, 127, 127, 0.12));
+  color: var(--foreground, #18181a);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.agentre-image-viewer-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.agentre-image-viewer-close:focus-visible,
+.agentre-image-viewer-btn:focus-visible {
+  outline: 2px solid var(--primary, #0969da);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentre-cards-root *,
+  .agentre-cards-root *::before,
+  .agentre-cards-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

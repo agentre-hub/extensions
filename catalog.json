@@ -391,6 +391,49 @@
         ],
         "placement": "session"
       }
+    },
+    {
+      "id": "cards",
+      "kind": "plugin",
+      "name": "cards",
+      "display_name": "对话卡片",
+      "description": "在对话中将 <card> 标签渲染为交互式卡片，支持当场计算、表单填写、多图查看与答复定格",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzdDM0FFRCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMi41IiAvPgogICAgPHBhdGggZD0iTTMgOWgxOCIgLz4KICAgIDxwYXRoIGQ9Ik03LjUgMTMuNWg0LjUiIC8+CiAgICA8cGF0aCBkPSJNNy41IDE2LjVoOSIgLz4KICAgIDxjaXJjbGUgY3g9IjE2LjUiIGN5PSIxMy41IiByPSIwLjgiIGZpbGw9IiNmZmYiIHN0cm9rZT0ibm9uZSIgLz4KICA8L2c+Cjwvc3ZnPgo=",
+      "path": "cards",
+      "manifest": {
+        "display_name": "对话卡片",
+        "publisher": "Agentre",
+        "categories": [
+          "collab"
+        ],
+        "placement": "session",
+        "ui": {
+          "api": 1,
+          "entry": {
+            "path": "ui/index.html",
+            "sha256": "2cc80a47608541e7ec9f5bb62e0907e9c6af440305215cbf97678dc877825de1",
+            "size": 693986
+          },
+          "claims": [
+            {
+              "placement": "tag",
+              "name": "card"
+            }
+          ],
+          "actions": [
+            "draft",
+            "expand",
+            "message",
+            "open-link",
+            "text"
+          ]
+        }
+      }
     }
   ],
   "apps": [

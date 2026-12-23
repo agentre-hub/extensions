@@ -1,0 +1,44 @@
+{
+  "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
+  "name": "cards",
+  "version": "0.1.0",
+  "description": "在对话中将 <card> 标签渲染为交互式卡片，支持当场计算、表单填写、多图查看与答复定格",
+  "author": {
+    "name": "Agentre"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "cards",
+    "ui",
+    "interactive",
+    "form",
+    "chart"
+  ],
+  "extensions": {
+    "com.agentrehub": {
+      "displayName": "对话卡片",
+      "icon": "./icon.svg",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "ui": {
+        "api": 1,
+        "entry": "ui/index.html",
+        "claims": [
+          {
+            "placement": "tag",
+            "name": "card"
+          }
+        ],
+        "actions": [
+          "message",
+          "open-link",
+          "expand",
+          "draft",
+          "text"
+        ]
+      }
+    }
+  }
+}
