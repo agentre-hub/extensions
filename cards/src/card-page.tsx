@@ -10,8 +10,10 @@ import type { CardActionRequest, CardState } from 'simple-intelligent-ui';
 
 import {
   buildOpenCardRecord,
+  buildRedrawMessage,
   cardStateFromReply,
   computeSurfacePlainText,
+  createMermaidAssetLoader,
   deriveCardPhase,
   evaluateCardSubmit,
   parseSurfaceCard,
@@ -77,8 +79,12 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
   const [surfaceState, setSurfaceState] = useState<SurfaceState | null>(null);
   const [initialDraft, setInitialDraft] = useState<SurfaceValues | null>(null);
   const [localSubmitted, setLocalSubmitted] = useState<CardState | null>(null);
+  const [localRedrawSent, setLocalRedrawSent] = useState(false);
+  const [redrawSending, setRedrawSending] = useState(false);
+  const [redrawError, setRedrawError] = useState<string | null>(null);
   const [draftRevision, setDraftRevision] = useState(0);
   const [viewerDetail, setViewerDetail] = useState<CardImageOpen | null>(null);
+  const [diagramViewerOpen, setDiagramViewerOpen] = useState(false);
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const heightHandleRef = useRef<ContentHeightHandle | null>(null);
@@ -88,6 +94,8 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
   const hadHostReplyRef = useRef(false);
   const wasExpandedRef = useRef(false);
   const isExpandedRef = useRef(false);
+  const viewerDetailRef = useRef<CardImageOpen | null>(null);
+  viewerDetailRef.current = viewerDetail;
 
   const reducedMotion = usePrefersReducedMotion();
 
@@ -129,6 +137,8 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     const hasReply = Boolean(surfaceState?.reply);
     if (hadHostReplyRef.current && !hasReply) {
       setLocalSubmitted(null);
+      setLocalRedrawSent(false);
+      setRedrawError(null);
     }
     hadHostReplyRef.current = hasReply;
   }, [surfaceState?.reply]);
@@ -137,7 +147,31 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
   const expandedHeight = surfaceState?.layout.height;
   isExpandedRef.current = displayMode === 'expanded';
 
-  // 宿主收起（expanded → inline）时同步关闭图片查看器并重置内容高度测量
+  // 监听库自带流程图查看器（portal 到 document.body）的开关，与宿主 expand 模式双向联动
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    let wasOpen = Boolean(document.body.querySelector('.siu-mmd-viewer'));
+    const sync = () => {
+      const open = Boolean(document.body.querySelector('.siu-mmd-viewer'));
+      if (open === wasOpen) return;
+      wasOpen = open;
+      setDiagramViewerOpen(open);
+      if (open) {
+        if (!isExpandedRef.current) {
+          void client.requestDisplayMode('fullscreen').catch(() => {
+            // 宿主拒绝放大时保持查看器可用
+          });
+        }
+      } else if (isExpandedRef.current && !viewerDetailRef.current) {
+        void client.requestDisplayMode('inline').catch(() => {});
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true });
+    return () => observer.disconnect();
+  }, [client]);
+
+  // 宿主收起（expanded → inline）时同步关闭图片/流程图查看器并重置内容高度测量
   useEffect(() => {
     if (displayMode === 'expanded') {
       wasExpandedRef.current = true;
@@ -149,6 +183,14 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     if (wasExpandedRef.current) {
       wasExpandedRef.current = false;
       setViewerDetail(null);
+      const closeDiagramBtn =
+        typeof document !== 'undefined'
+          ? document.querySelector<HTMLButtonElement>('.siu-mmd-viewer .siu-mmd-vbtn-close')
+          : null;
+      if (closeDiagramBtn) {
+        closeDiagramBtn.click();
+      }
+      setDiagramViewerOpen(false);
       heightHandleRef.current?.reset();
     }
   }, [client, displayMode, expandedHeight]);
@@ -241,13 +283,15 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     parsed?.segment,
   ]);
 
+  const loadMermaid = useMemo(() => createMermaidAssetLoader(client), [client]);
+
   const cardTheme = useMemo<CardTheme>(
     () => ({
       messages: messages.card,
-      mermaid: false,
+      mermaid: { loadMermaid },
       ...(reducedMotion ? { motion: { preset: 'none' } } : {}),
     }),
-    [messages.card, reducedMotion],
+    [messages.card, loadMermaid, reducedMotion],
   );
 
   const handleOpenUrl = useCallback(
@@ -368,28 +412,92 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     [client, messages, openRecord, parsed?.prepared, surfaceState?.interaction.reason],
   );
 
+  const handleRedraw = useCallback(async () => {
+    if (!parsed?.prepared || redrawSending || localRedrawSent || surfaceState?.reply) {
+      return;
+    }
+    setRedrawSending(true);
+    setRedrawError(null);
+    const text = buildRedrawMessage(parsed.prepared.card, messages.locale);
+    try {
+      await client.send({
+        text,
+        values: {
+          action: { kind: 'redraw' },
+          buttonText: messages.redrawButton,
+        },
+      });
+      setLocalRedrawSent(true);
+    } catch (error) {
+      if (error instanceof SurfaceProtocolError) {
+        if (error.reason === 'already_sent') {
+          setLocalRedrawSent(true);
+          return;
+        }
+        if (error.reason === 'sending_unavailable') {
+          setRedrawError(
+            surfaceState?.interaction.reason?.trim() ||
+              error.message ||
+              messages.sendingUnavailable,
+          );
+          return;
+        }
+        if (error.reason === 'user_activation_required') {
+          setRedrawError(messages.userActivationRequired);
+          return;
+        }
+        setRedrawError(
+          error.message && error.message !== error.reason ? error.message : messages.sendFailed,
+        );
+        return;
+      }
+      setRedrawError(
+        error instanceof Error && error.message ? error.message : messages.sendFailed,
+      );
+    } finally {
+      setRedrawSending(false);
+    }
+  }, [
+    client,
+    localRedrawSent,
+    messages,
+    parsed?.prepared,
+    redrawSending,
+    surfaceState?.interaction.reason,
+    surfaceState?.reply,
+  ]);
+
   if (!surfaceState || !parsed) {
     return null;
   }
 
-  if (!parsed.segment || !effectiveRecord || !phase) {
+  if (!parsed.segment || !effectiveRecord || !phase || !openRecord) {
     return null;
   }
 
   const isNarrow =
     surfaceState.layout.width > 0 && surfaceState.layout.width < NARROW_WIDTH_PX;
   const isStreaming = phase === 'streaming';
-  const readOnly = Boolean(isStreaming || phase === 'degraded' || !parsed.segment.closed);
+  const isDegraded = Boolean(surfaceState.content.complete && phase === 'degraded');
+  const readOnly = Boolean(isStreaming || isDegraded || !parsed.segment.closed);
+  const hasReply = Boolean(surfaceState.reply || localSubmitted || localRedrawSent);
   const isFrozen = phase === 'submitted' || phase === 'frozen';
+  const canShowRedrawButton = Boolean(isDegraded && !hasReply && surfaceState.interaction.canSend);
   const disabledReason =
     !isFrozen && !readOnly && !surfaceState.interaction.canSend
       ? surfaceState.interaction.reason?.trim() || messages.sendingUnavailable
+      : undefined;
+  // 流程图查看器采用 fixed 定位且脱离文档流，放大时撑开根容器高度，避免宿主回落到卡片内联高度
+  const expandedMinHeight =
+    diagramViewerOpen && displayMode === 'expanded' && expandedHeight && expandedHeight > 0
+      ? `${expandedHeight}px`
       : undefined;
 
   return (
     <div
       ref={contentRef}
       className="agentre-cards-root"
+      style={expandedMinHeight ? { minHeight: expandedMinHeight } : undefined}
       data-narrow={isNarrow ? 'true' : undefined}
       data-reduced-motion={reducedMotion ? 'true' : undefined}
       onClick={handleContainerClick}
@@ -397,7 +505,7 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
       <div className="agentre-card-slot" hidden={Boolean(viewerDetail)}>
         <CardThemeProvider value={cardTheme}>
           <CardView
-            record={effectiveRecord}
+            record={isDegraded ? openRecord : effectiveRecord}
             readOnly={readOnly}
             skeleton={Boolean(isStreaming || parsed.segment.streaming)}
             formulas={isStreaming || !parsed.segment.closed ? false : undefined}
@@ -409,6 +517,28 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
             onAction={isFrozen || readOnly ? undefined : handleAction}
           />
         </CardThemeProvider>
+        {isDegraded ? (
+          <div className="agentre-card-degraded" role="status">
+            <div className="agentre-card-degraded-row">
+              <span className="agentre-card-degraded-text">{messages.degradedNotice}</span>
+              {canShowRedrawButton ? (
+                <button
+                  type="button"
+                  className="agentre-card-redraw-btn"
+                  disabled={redrawSending}
+                  onClick={() => void handleRedraw()}
+                >
+                  {messages.redrawButton}
+                </button>
+              ) : null}
+            </div>
+            {redrawError ? (
+              <div className="agentre-card-degraded-error" role="alert">
+                {redrawError}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       {viewerDetail ? (
         <ExpandedImageViewer

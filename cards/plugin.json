@@ -25,6 +25,9 @@
       "ui": {
         "api": 1,
         "entry": "ui/index.html",
+        "assets": [
+          "ui/mermaid.min.js"
+        ],
         "claims": [
           {
             "placement": "tag",
@@ -37,6 +40,9 @@
           "expand",
           "draft",
           "text"
+        ],
+        "requiredBySkills": [
+          "cards"
         ]
       }
     }

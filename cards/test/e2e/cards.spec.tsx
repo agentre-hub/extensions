@@ -81,6 +81,9 @@ test("built ui/index.html inside real SurfaceFrame: drag slider recalculates, cl
   // Frozen after host passes reply back
   await expect(submitBtn).toBeDisabled();
   await expect(inner.getByRole("slider")).toHaveCount(0);
+
+  // Card without a mermaid diagram must never request the mermaid runtime asset
+  await expect(page.getByTestId("host-assets")).toHaveText("[]");
 });
 
 test("built ui/index.html inside real SurfaceFrame: canSend=false disables button and shows host reason while slider still recalculates", async ({
@@ -97,4 +100,98 @@ test("built ui/index.html inside real SurfaceFrame: canSend=false disables butto
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect(inner.locator(".hc-stat-value")).toHaveText("60");
+  await expect(page.getByTestId("host-assets")).toHaveText("[]");
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`built ui/index.html inside real SurfaceFrame (${theme}): renders mermaid diagram on demand via asset + blob sandbox and opens viewer with expand`, async ({
+    page,
+  }) => {
+    await page.goto(`/?scenario=diagram&theme=${theme}`);
+    await expect(page.getByTestId("host-ready")).toHaveText("ready");
+
+    const inner = innerFrame(page);
+    await expect(inner.getByText("发布审批流")).toBeVisible();
+    await expect(inner.locator("html")).toHaveAttribute("data-theme", theme);
+
+    // Asset requested lazily from host via surface/asset
+    await expect(page.getByTestId("host-assets")).toHaveText('["ui/mermaid.min.js"]');
+
+    // Library renders real SVG diagram inside its nested sandboxed iframe
+    const svg = inner.locator(".siu-mmd-stage svg");
+    await expect(svg).toBeVisible({ timeout: 20_000 });
+    await expect(inner.locator(".siu-mmd")).toHaveAttribute("data-state", "ready");
+    const svgBox = await svg.boundingBox();
+    expect(svgBox).not.toBeNull();
+    expect(svgBox!.width).toBeGreaterThan(80);
+    expect(svgBox!.height).toBeGreaterThan(80);
+
+    // Other parts of the card keep rendering normally
+    await expect(inner.locator(".hc-stat-value")).toHaveText("12");
+
+    // Click rendered diagram -> library opens viewer AND SurfaceFrame expands fullscreen
+    const entry = inner.locator(".siu-mmd-entry.is-interactive");
+    await expect(entry).toBeVisible();
+    await entry.click();
+
+    const hostCollapseBtn = page.getByRole("button", { name: "收起" });
+    await expect(hostCollapseBtn).toBeVisible();
+    const viewer = inner.locator(".siu-mmd-viewer");
+    await expect(viewer).toBeVisible();
+    await expect(viewer).toHaveAttribute("data-theme", theme);
+
+    // Expanded iframe fills dialog viewport height rather than collapsing back to inline card height
+    const viewport = page.viewportSize();
+    const viewerBox = await viewer.boundingBox();
+    expect(viewerBox).not.toBeNull();
+    expect(viewerBox!.height).toBeGreaterThan((viewport?.height ?? 600) * 0.7);
+
+    // Switch to Code tab inside viewer and verify source is visible
+    await viewer.getByRole("tab", { name: /代码|Code/ }).click();
+    await expect(viewer.locator(".siu-mmd-viewer-pre")).toContainText("flowchart TD");
+    await expect(viewer.locator(".siu-mmd-viewer-pre")).toContainText("发布上线");
+
+    // Close viewer via its own close button -> SurfaceFrame collapses back to inline
+    await viewer.locator(".siu-mmd-vbtn-close").click();
+    await expect(viewer).toHaveCount(0);
+    await expect(hostCollapseBtn).toHaveCount(0);
+
+    // Re-open viewer and close via host collapse button -> viewer closes cleanly too
+    await entry.click();
+    await expect(viewer).toBeVisible();
+    await expect(hostCollapseBtn).toBeVisible();
+    await hostCollapseBtn.click();
+    await expect(hostCollapseBtn).toHaveCount(0);
+    await expect(viewer).toHaveCount(0);
+  });
+}
+
+test("built ui/index.html inside real SurfaceFrame: broken card shows redraw button and sends one ordinary message only on click", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=broken");
+  await expect(page.getByTestId("host-ready")).toHaveText("ready");
+
+  const inner = innerFrame(page);
+  await expect(inner.getByText("季度预算汇总")).toBeVisible();
+  await expect(page.getByTestId("host-messages")).toHaveText("[]");
+
+  const redrawBtn = inner.getByRole("button", { name: "让 agent 重画" });
+  await expect(redrawBtn).toBeVisible();
+  await redrawBtn.click();
+
+  await expect
+    .poll(async () => {
+      const msgs = JSON.parse((await page.getByTestId("host-messages").textContent()) ?? "[]");
+      return msgs.length;
+    })
+    .toBe(1);
+
+  const msgs = JSON.parse((await page.getByTestId("host-messages").textContent()) ?? "[]");
+  expect(msgs[0].text).toContain("季度预算汇总");
+  expect(msgs[0].text).not.toContain("<card");
+
+  // Original content stays and button disappears once reply exists
+  await expect(inner.getByText("季度预算汇总")).toBeVisible();
+  await expect(redrawBtn).toHaveCount(0);
 });

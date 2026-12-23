@@ -46,6 +46,7 @@ function createFakeHost(
     draft?: SurfaceValues | null;
     onSend?: (req: { text: string; values: SurfaceValues }) => Promise<void> | void;
     onExpand?: (mode: 'inline' | 'fullscreen') => Promise<{ mode: string }> | { mode: string };
+    onLoadAsset?: (assetPath: string) => Promise<{ path: string; data: ArrayBuffer }>;
   } = {},
 ) {
   let state = initialState;
@@ -91,6 +92,9 @@ function createFakeHost(
     },
     async loadAsset(assetPath) {
       calls.push({ method: 'surface/asset', params: { path: assetPath } });
+      if (options.onLoadAsset) {
+        return await options.onLoadAsset(assetPath);
+      }
       throw new SurfaceProtocolError('unknown_asset', 'unknown_asset');
     },
     reportUnrecognized() {
@@ -500,7 +504,7 @@ describe('CardSurfaceApp', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('遵守 prefers-reduced-motion 且写断的卡片按库默认只读显示', async () => {
+  it('遵守 prefers-reduced-motion 且写断的卡片显示提示与重画按钮，不自动发送', async () => {
     const origMatchMedia = window.matchMedia;
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
       matches: query.includes('prefers-reduced-motion'),
@@ -520,9 +524,201 @@ describe('CardSurfaceApp', () => {
 
       await waitFor(() => expect(screen.getByText('未写完')).toBeTruthy());
       expect(container.querySelector('[data-reduced-motion="true"]')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: /重画/ })).toBeNull();
+      expect(screen.getByRole('button', { name: '让 agent 重画' })).toBeTruthy();
+      expect(host.calls.filter((c) => c.method === 'surface/send')).toHaveLength(0);
     } finally {
       window.matchMedia = origMatchMedia;
     }
+  });
+
+  it('不含 mermaid 代码块的卡片绝不请求附带运行时文件（含普通代码块时同样不请求）', async () => {
+    const card = `<card title="普通代码卡片">
+\`\`\`ts
+const x = 1 + 2;
+\`\`\`
+<stat label="耗时" value="12" unit="ms" />
+</card>`;
+    const host = createFakeHost(makeState({ content: { text: card, complete: true } }));
+
+    render(<CardSurfaceApp client={host.client} />);
+    await waitFor(() => expect(screen.getByText('普通代码卡片')).toBeTruthy());
+    // 等一小轮微任务确认无延迟触发的资产请求
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(host.calls.filter((c) => c.method === 'surface/asset')).toHaveLength(0);
+  });
+
+  it('包含 mermaid 代码块的卡片按需请求运行时：加载中显示库骨架，加载失败显示源码降级且其余控件继续可用', async () => {
+    const card = `<card title="含图卡片">
+\`\`\`mermaid
+flowchart TD
+  Start --> Finish
+\`\`\`
+<slider name="qty" label="份数" min="1" max="10" step="1" default="2" />
+<calc name="total_val" value="{qty * 10}" />
+<stat label="总计" value="{total_val}" />
+<button primary submit action="ok">确认</button>
+</card>`;
+
+    let rejectAsset!: (err: Error) => void;
+    const assetPromise = new Promise<{ path: string; data: ArrayBuffer }>((_resolve, reject) => {
+      rejectAsset = reject;
+    });
+
+    const host = createFakeHost(makeState({ content: { text: card, complete: true } }), {
+      onLoadAsset: () => assetPromise,
+    });
+
+    const { container } = render(<CardSurfaceApp client={host.client} />);
+
+    // 加载期间：请求了附带文件 ui/mermaid.min.js，且展示库自带骨架占位
+    await waitFor(() => {
+      const assetCalls = host.calls.filter((c) => c.method === 'surface/asset');
+      expect(assetCalls).toHaveLength(1);
+      expect((assetCalls[0].params as { path: string }).path).toBe('ui/mermaid.min.js');
+    });
+    expect(container.querySelector('.siu-mmd-placeholder')).toBeTruthy();
+
+    // 模拟附带文件加载失败 → 展示库的失败降级与源码，且卡片其余部分（滑块/计算/提交）正常工作
+    await act(async () => {
+      rejectAsset(new SurfaceProtocolError('asset_unavailable', 'offline'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(container.querySelector('.siu-mmd-failed')).toBeTruthy();
+      expect(container.querySelector('.siu-mmd-src')?.textContent).toContain('Start --> Finish');
+    });
+
+    const slider = screen.getByRole('slider') as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: '4' } }); // qty=5 → total_val=50
+    expect(screen.getByText('50')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    await waitFor(() => expect(host.calls.filter((c) => c.method === 'surface/send')).toHaveLength(1));
+  });
+
+  it('坏卡（无任何可用控件时）点击「让 agent 重画」经普通发送路径发一条自然语言消息，原内容保留且定格后隐藏按钮', async () => {
+    const brokenDisplayCard = '<card title="月度对账"><stat label="支出" value="100"';
+    const host = createFakeHost(
+      makeState({ content: { text: brokenDisplayCard, complete: true }, locale: 'zh-CN' }),
+      {
+        async onSend(req) {
+          host.pushState({ reply: { values: req.values } });
+        },
+      },
+    );
+
+    render(<CardSurfaceApp client={host.client} />);
+    await waitFor(() => expect(screen.getByText('月度对账')).toBeTruthy());
+
+    // 未点击前不自动发送
+    expect(host.calls.filter((c) => c.method === 'surface/send')).toHaveLength(0);
+    const redrawBtn = screen.getByRole('button', { name: '让 agent 重画' });
+    fireEvent.click(redrawBtn);
+
+    await waitFor(() => expect(host.calls.filter((c) => c.method === 'surface/send')).toHaveLength(1));
+    const sent = host.calls.find((c) => c.method === 'surface/send')?.params as {
+      text: string;
+      values: Record<string, unknown>;
+    };
+    expect(sent.text).toContain('月度对账');
+    expect(sent.text).not.toContain('<card');
+    expect(sent.text).not.toContain('<stat');
+    expect(sent.text.length).toBeLessThan(120);
+
+    // 原有内容保留，按钮消失
+    expect(screen.getByText('月度对账')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: '让 agent 重画' })).toBeNull());
+  });
+
+  it('坏卡无标题、英文文案、流式/禁止发送/已有回复隐藏按钮，以及发送失败可重试', async () => {
+    // 1. 流式未完成时不显示提示与按钮
+    const untitledBroken = '<card><stat label="A" value="1"';
+    const host = createFakeHost(
+      makeState({
+        content: { text: untitledBroken, complete: false },
+        locale: 'en-US',
+        interaction: { canSend: true },
+      }),
+    );
+    render(<CardSurfaceApp client={host.client} />);
+    await waitFor(() => expect(host.calls.some((c) => c.method === 'surface/ready')).toBe(true));
+    expect(screen.queryByRole('button', { name: 'Ask the agent to redraw' })).toBeNull();
+
+    // 2. 完成后但 canSend=false 不显示按钮
+    act(() => {
+      host.pushState({
+        content: { text: untitledBroken, complete: true },
+        interaction: { canSend: false, reason: 'Offline' },
+      });
+    });
+    await waitFor(() => expect(screen.getByText(/incomplete/i)).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Ask the agent to redraw' })).toBeNull();
+
+    // 3. 恢复可发送后出现英文按钮；先失败一次再重试成功
+    let failOnce = true;
+    const host2 = createFakeHost(
+      makeState({
+        content: { text: untitledBroken, complete: true },
+        locale: 'en-US',
+      }),
+      {
+        async onSend() {
+          if (failOnce) {
+            failOnce = false;
+            throw new SurfaceProtocolError('send_failed', 'temporary error');
+          }
+        },
+      },
+    );
+    cleanup();
+    render(<CardSurfaceApp client={host2.client} />);
+    const enBtn = await screen.findByRole('button', { name: 'Ask the agent to redraw' });
+    fireEvent.click(enBtn);
+
+    await waitFor(() => expect(screen.getByText(/temporary error|Could not send/)).toBeTruthy());
+    expect((screen.getByRole('button', { name: 'Ask the agent to redraw' }) as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the agent to redraw' }));
+    await waitFor(() => expect(host2.calls.filter((c) => c.method === 'surface/send')).toHaveLength(2));
+    const sent = host2.calls.filter((c) => c.method === 'surface/send')[1].params as { text: string };
+    expect(sent.text).toMatch(/redraw/i);
+    expect(sent.text).not.toContain('<card');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask the agent to redraw' })).toBeNull());
+
+    // 4. 闭合但降级（如交互解析异常 interactionBroken）的卡片同样出现重画按钮；已有 reply 时隐藏按钮
+    cleanup();
+    const brokenInteractionCard =
+      '<card title="坏交互"><slider name="s" min="10" max="5" /><button primary submit>提交</button></card>';
+    const degradedHost = createFakeHost(
+      makeState({ content: { text: brokenInteractionCard, complete: true }, locale: 'zh-CN' }),
+    );
+    render(<CardSurfaceApp client={degradedHost.client} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '让 agent 重画' })).toBeTruthy());
+
+    cleanup();
+    const repliedHost = createFakeHost(
+      makeState({
+        content: { text: brokenInteractionCard, complete: true },
+        locale: 'zh-CN',
+        reply: { values: { action: { kind: 'redraw' } } },
+      }),
+    );
+    render(<CardSurfaceApp client={repliedHost.client} />);
+    await waitFor(() => expect(screen.getByText('坏交互')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: '让 agent 重画' })).toBeNull();
+
+    // 5. 正常卡片不显示坏卡提示与按钮
+    cleanup();
+    const goodHost = createFakeHost(
+      makeState({
+        content: { text: '<card title="正常"><stat label="值" value="1" /></card>', complete: true },
+      }),
+    );
+    render(<CardSurfaceApp client={goodHost.client} />);
+    await waitFor(() => expect(screen.getByText('正常')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: /重画|redraw/i })).toBeNull();
   });
 });

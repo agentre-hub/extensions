@@ -11,6 +11,8 @@ export interface SurfacePluginMessages {
   sendingUnavailable: string;
   alreadySent: string;
   userActivationRequired: string;
+  degradedNotice: string;
+  redrawButton: string;
   closeImageViewer: string;
   previousImage: string;
   nextImage: string;
@@ -35,6 +37,8 @@ export function getSurfaceMessages(locale: string | undefined): SurfacePluginMes
       sendingUnavailable: '当前无法发送消息。',
       alreadySent: '这条卡片已经发送过了。',
       userActivationRequired: '请点击按钮后再发送。',
+      degradedNotice: '这张卡片没有写完整，部分内容可能缺失或无法操作。',
+      redrawButton: '让 agent 重画',
       closeImageViewer: '关闭图片预览',
       previousImage: '上一张',
       nextImage: '下一张',
@@ -53,6 +57,8 @@ export function getSurfaceMessages(locale: string | undefined): SurfacePluginMes
     sendingUnavailable: 'Sending is currently unavailable.',
     alreadySent: 'This card has already been submitted.',
     userActivationRequired: 'Please click the button to send.',
+    degradedNotice: 'This card is incomplete; some parts may be missing or unavailable.',
+    redrawButton: 'Ask the agent to redraw',
     closeImageViewer: 'Close image preview',
     previousImage: 'Previous image',
     nextImage: 'Next image',

@@ -26,7 +26,9 @@ body {
 .hc-lightbox,
 .hc-chart-tip,
 .hc-badge,
-.hc-skeleton-title {
+.hc-skeleton-title,
+.siu-mmd,
+.siu-mmd-viewer {
   --siu-bg: #ffffff;
   --siu-panel: var(--field-fill, #f6f6f4);
   --siu-card: #ffffff;
@@ -79,7 +81,9 @@ body {
     .hc-lightbox,
     .hc-chart-tip,
     .hc-badge,
-    .hc-skeleton-title
+    .hc-skeleton-title,
+    .siu-mmd,
+    .siu-mmd-viewer
   ),
 :is(
   .hc,
@@ -87,7 +91,9 @@ body {
   .hc-sheet-mask,
   .hc-lightbox,
   .hc-chart-tip,
-  .hc-badge
+  .hc-badge,
+  .siu-mmd,
+  .siu-mmd-viewer
 )[data-theme="dark"] {
   --siu-bg: #18181b;
   --siu-panel: var(--field-fill, #242429);
@@ -244,6 +250,63 @@ body {
 .agentre-image-viewer-btn:focus-visible {
   outline: 2px solid var(--primary, #0969da);
   outline-offset: 2px;
+}
+
+/* 不完整/降级卡片提示与重画按钮 */
+.agentre-card-degraded {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--status-waiting, #b45309) 32%, transparent);
+  background: color-mix(in srgb, var(--status-waiting, #b45309) 8%, transparent);
+  color: var(--foreground, #18181a);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.agentre-card-degraded-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.agentre-card-degraded-text {
+  color: var(--muted-foreground, #6d6d72);
+  flex: 1 1 200px;
+}
+
+.agentre-card-redraw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--primary, #0969da) 36%, transparent);
+  background: var(--primary, #0969da);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.agentre-card-redraw-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.agentre-card-redraw-btn:focus-visible {
+  outline: 2px solid var(--primary, #0969da);
+  outline-offset: 2px;
+}
+
+.agentre-card-degraded-error {
+  margin-top: 6px;
+  color: var(--status-error, #d92d20);
+  font-size: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

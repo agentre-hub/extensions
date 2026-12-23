@@ -4,6 +4,7 @@ import {
   cardAnswerText,
   cardElementChildren,
   cardPhase,
+  cardTitle,
   isCardField,
   parseReply,
   prepareCardActions,
@@ -18,11 +19,12 @@ import {
   type ReplySegment,
 } from 'simple-intelligent-ui';
 
-import type { SurfaceValues } from './surface-client.mjs';
+import type { SurfaceClient, SurfaceValues } from './surface-client.mjs';
 
 export const MAX_SURFACE_MESSAGE_LENGTH = 8000;
 export const MAX_SURFACE_TEXT_BYTES = 256 * 1024;
 export const SURFACE_RECORD_ID = 'agentre-surface-card';
+export const MERMAID_ASSET_PATH = 'ui/mermaid.min.js';
 
 export type CardSegment = Extract<ReplySegment, { type: 'card' }>;
 
@@ -299,4 +301,64 @@ export function computeSurfacePlainText(
       ? { ...record, values: { ...(record.values ?? {}), ...liveValues } }
       : record;
   return truncateUtf8(replyPlainText(source, [effectiveRecord]), MAX_SURFACE_TEXT_BYTES);
+}
+
+/** 将宿主按 `surface/asset` 返回的二进制载荷解码为 UTF-8 文本。 */
+export function decodeAssetText(data: ArrayBuffer | ArrayBufferView): string {
+  const bytes = ArrayBuffer.isView(data)
+    ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    : new Uint8Array(data);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+/**
+ * 按需经宿主协议请求 Mermaid 运行时附带文件，供 `simple-intelligent-ui` 的
+ * `mermaid={{ loadMermaid }}` 在卡片实际含流程图代码块时才触发。
+ * 成功结果在当前页面生命周期内复用，失败后清掉缓存以便重试。
+ */
+export function createMermaidAssetLoader(
+  client: Pick<SurfaceClient, 'loadAsset'>,
+  assetPath: string = MERMAID_ASSET_PATH,
+): () => Promise<string> {
+  let pending: Promise<string> | null = null;
+  return () => {
+    if (!pending) {
+      pending = client
+        .loadAsset(assetPath)
+        .then((res) => {
+          const data = res?.data;
+          if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) {
+            throw new Error('Mermaid asset response did not contain binary data');
+          }
+          const code = decodeAssetText(data);
+          if (!code.trim()) {
+            throw new Error('Mermaid asset is empty');
+          }
+          return code;
+        })
+        .catch((err) => {
+          pending = null;
+          throw err;
+        });
+    }
+    return pending;
+  };
+}
+
+/** 为降级/写断的卡片生成用户点击「让 agent 重画」后发出的简短普通消息。 */
+export function buildRedrawMessage(card: Card, locale: 'zh' | 'en'): string {
+  const rawTitle = cardTitle(card)
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const title = rawTitle.length > 80 ? `${rawTitle.slice(0, 79)}…` : rawTitle;
+  const text =
+    locale === 'zh'
+      ? title
+        ? `请把「${title}」这张卡片完整重写一遍。`
+        : '请把上面这张卡片完整重写一遍。'
+      : title
+        ? `Please redraw the "${title}" card completely.`
+        : 'Please redraw the card above completely.';
+  return truncateMessageText(text, MAX_SURFACE_MESSAGE_LENGTH);
 }
