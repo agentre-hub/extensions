@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { checkSync, PLUGIN_LIB_FILES } from '../lib/sync.mjs';
 import { buildCatalog, formatCatalog, MAX_ICON_BYTES } from './build-catalog.mjs';
+import { parsePluginUI, scanSkillNames } from './ui-spec.mjs';
 
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const CONFIG_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -55,6 +56,15 @@ function validateRelativePath(rel, label, errors) {
 }
 
 async function checkNoSymlinks(dir, label, errors) {
+  let rootReal;
+  try {
+    rootReal = await fs.realpath(dir);
+  } catch (err) {
+    errors.push(`${label}: 无法读取目录 ${dir}: ${err.message}`);
+    return;
+  }
+  const isWithinRoot = (target) => target === rootReal || target.startsWith(rootReal + path.sep);
+
   async function walk(current) {
     let entries;
     try {
@@ -69,7 +79,29 @@ async function checkNoSymlinks(dir, label, errors) {
       const full = path.join(current, name);
       const st = await fs.lstat(full);
       if (st.isSymbolicLink()) {
-        errors.push(`${label}: 禁止包含符号链接 (${path.relative(dir, full)})`);
+        // 指向插件目录内的符号链接按目标核对（与插件清单规则一致），越出目录的拒绝。
+        let escapes = false;
+        try {
+          const resolved = await fs.realpath(full);
+          if (!isWithinRoot(resolved)) escapes = true;
+        } catch (err) {
+          if (err?.code === 'ENOENT') {
+            try {
+              const target = await fs.readlink(full);
+              const candidate = path.isAbsolute(target)
+                ? path.resolve(target)
+                : path.resolve(path.dirname(full), target);
+              if (!isWithinRoot(candidate)) escapes = true;
+            } catch {
+              escapes = true;
+            }
+          } else {
+            escapes = true;
+          }
+        }
+        if (escapes) {
+          errors.push(`${label}: 符号链接越出目录 (${path.relative(dir, full)})`);
+        }
         continue;
       }
       if (st.isDirectory()) {
@@ -164,22 +196,24 @@ async function checkMcpJson(dir, label, errors) {
   try {
     raw = await fs.readFile(mcpPath, 'utf8');
   } catch (err) {
-    if (err?.code === 'ENOENT') return { hasStdio: false };
+    if (err?.code === 'ENOENT') return { hasStdio: false, hasServer: false, rootFiles: [] };
     errors.push(`${label}/mcp.json: 读取失败 (${err.message})`);
-    return { hasStdio: false };
+    return { hasStdio: false, hasServer: false, rootFiles: [] };
   }
   let doc;
   try {
     doc = JSON.parse(raw);
   } catch (err) {
     errors.push(`${label}/mcp.json: JSON 解析失败 (${err.message})`);
-    return { hasStdio: false };
+    return { hasStdio: false, hasServer: false, rootFiles: [] };
   }
   if (!doc || typeof doc !== 'object' || !doc.mcpServers || typeof doc.mcpServers !== 'object' || Array.isArray(doc.mcpServers)) {
     errors.push(`${label}/mcp.json: 缺少 mcpServers 对象`);
-    return { hasStdio: false };
+    return { hasStdio: false, hasServer: false, rootFiles: [] };
   }
   let hasStdio = false;
+  const rootFiles = [];
+  const hasServer = Object.keys(doc.mcpServers).length > 0;
   for (const [name, srv] of Object.entries(doc.mcpServers)) {
     const prefix = `${label}/mcp.json mcpServers.${name}`;
     if (!srv || typeof srv !== 'object') {
@@ -205,7 +239,12 @@ async function checkMcpJson(dir, label, errors) {
         if (!Array.isArray(srv.args)) {
           errors.push(`${prefix}.args: 必须为字符串数组`);
         } else {
-          srv.args.forEach((arg, idx) => checkAllowedPlaceholders(arg, `${prefix}.args[${idx}]`, errors));
+          srv.args.forEach((arg, idx) => {
+            checkAllowedPlaceholders(arg, `${prefix}.args[${idx}]`, errors);
+            if (typeof arg === 'string' && arg.startsWith('${PLUGIN_ROOT}/') && !arg.includes('${', '${PLUGIN_ROOT}/'.length)) {
+              rootFiles.push(arg.slice('${PLUGIN_ROOT}/'.length));
+            }
+          });
         }
       }
       if (srv.env && typeof srv.env === 'object') {
@@ -231,7 +270,38 @@ async function checkMcpJson(dir, label, errors) {
       }
     }
   }
-  return { hasStdio };
+  return { hasStdio, hasServer, rootFiles };
+}
+
+async function checkBuildOutputs(dir, label, rootFiles, errors) {
+  if (rootFiles.length === 0) return;
+  let pkg;
+  try {
+    pkg = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
+  } catch (err) {
+    if (err?.code === 'ENOENT') return;
+    errors.push(`${label}/package.json: 读取或解析失败 (${err.message})`);
+    return;
+  }
+  if (typeof pkg?.scripts?.build !== 'string' || pkg.scripts.build.trim() === '') return;
+
+  for (const rel of rootFiles) {
+    if (!validateRelativePath(rel, `${label} 构建产物`, errors)) continue;
+    const full = path.resolve(dir, rel);
+    const relCheck = path.relative(path.resolve(dir), full);
+    if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+      errors.push(`${label}: 构建产物路径越界 (${rel})`);
+      continue;
+    }
+    try {
+      const st = await fs.lstat(full);
+      if (st.isSymbolicLink() || !st.isFile()) {
+        errors.push(`${label}: 构建产物不是普通文件 (${rel})`);
+      }
+    } catch {
+      errors.push(`${label}: 构建产物不存在 (${rel})`);
+    }
+  }
 }
 
 async function checkPluginDir(rootDir, ie, errors) {
@@ -272,10 +342,18 @@ async function checkPluginDir(rootDir, ie, errors) {
   await checkIcon(dir, ext.icon, `${label}/plugin.json`, errors);
   checkConfig(ext.config, `${label}/plugin.json`, errors);
 
-  const { hasStdio } = await checkMcpJson(dir, label, errors);
+  const { hasStdio, hasServer, rootFiles } = await checkMcpJson(dir, label, errors);
   if (Array.isArray(ext.callbacks) && ext.callbacks.length > 0 && !hasStdio) {
     errors.push(`${label}: 声明了 callbacks 但缺少 stdio MCP 服务`);
   }
+
+  const skillNames = await scanSkillNames(dir);
+  const { errors: uiErrors } = await parsePluginUI(dir, ext.ui, { hasServer, skillNames });
+  for (const err of uiErrors) {
+    errors.push(`${label}/plugin.json: ${err}`);
+  }
+
+  await checkBuildOutputs(dir, label, rootFiles, errors);
 }
 
 async function checkAppDir(rootDir, ie, errors) {

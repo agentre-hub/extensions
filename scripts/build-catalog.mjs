@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parsePluginUI, scanSkillNames } from './ui-spec.mjs';
+
 export const MAX_ICON_BYTES = 64 * 1024;
 const EXTENSION_NS = 'com.agentrehub';
 
@@ -78,34 +80,14 @@ export function normalizeConfig(rawConfig) {
   return out;
 }
 
-async function scanSkillNames(dir) {
-  const skillsDir = path.join(dir, 'skills');
-  let entries;
-  try {
-    entries = await fs.readdir(skillsDir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const names = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    try {
-      await fs.access(path.join(skillsDir, entry.name, 'SKILL.md'));
-      names.push(entry.name);
-    } catch {
-      // 缺少 SKILL.md 的子目录不计入技能列表
-    }
-  }
-  return sortedUnique(names);
-}
-
 /**
  * 规范化单个插件清单（对应 Go pluginspec.Normalize）。
  * @param {any} pluginDoc
  * @param {any} mcpDoc
  * @param {string[]} skillNames
+ * @param {any} [ui]
  */
-export function normalizePluginManifest(pluginDoc, mcpDoc, skillNames = []) {
+export function normalizePluginManifest(pluginDoc, mcpDoc, skillNames = [], ui = null) {
   const ext = pluginDoc?.extensions?.[EXTENSION_NS] || {};
   const events = sortedUnique(ext.events);
   const callbacks = sortedUnique(ext.callbacks);
@@ -151,6 +133,7 @@ export function normalizePluginManifest(pluginDoc, mcpDoc, skillNames = []) {
   setIfNonEmpty(manifest, 'placement', placement);
   const skills = sortedUnique(skillNames);
   if (skills.length > 0) manifest.skills = skills;
+  if (ui) manifest.ui = ui;
 
   return manifest;
 }
@@ -171,8 +154,15 @@ async function buildPluginEntry(rootDir, ie) {
     if (err?.code !== 'ENOENT') throw err;
   }
   const skillNames = await scanSkillNames(dir);
-  const manifest = normalizePluginManifest(pluginDoc, mcpDoc, skillNames);
   const ext = pluginDoc?.extensions?.[EXTENSION_NS] || {};
+  const rawServers = mcpDoc?.mcpServers;
+  const hasServer = rawServers !== null && typeof rawServers === 'object'
+    && !Array.isArray(rawServers) && Object.keys(rawServers).length > 0;
+  const { ui, errors: uiErrors } = await parsePluginUI(dir, ext.ui, { hasServer, skillNames });
+  if (uiErrors.length > 0) {
+    throw new Error(`plugins/${ie.id}/plugin.json: ${uiErrors.join('; ')}`);
+  }
+  const manifest = normalizePluginManifest(pluginDoc, mcpDoc, skillNames, ui);
   const iconUri = ext.icon ? await loadIconDataUri(dir, ext.icon) : '';
 
   setIfNonEmpty(entry, 'name', pluginDoc.name);
