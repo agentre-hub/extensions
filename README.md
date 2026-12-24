@@ -52,7 +52,7 @@ node scripts/check.mjs
 
 - `api`：界面接口版本（当前为 `1`）。`entry`：入口网页（`.html`，最大 1 MiB）。`assets`：附带文件列表（单个最大 10 MiB，合计最大 20 MiB），路径均相对于插件目录，不允许越出插件目录。
 - `claims`：接管的内容。`placement` 为 `tag` 时，名称只能以小写字母开头，仅含小写字母、数字与连字符，最长 32 个字符，且不能是标准网页标签名；为 `fence` 时按语言名匹配，不分大小写。至少声明一项；不认识的位置会被忽略，不影响安装。
-- `actions`：需要的动作，可选 `message`、`open-link`、`call`、`expand`、`draft`、`text`、`remote-images`（显示任意 HTTPS 网站的图片）；声明 `call` 的插件必须提供 MCP 服务。
+- `actions`：需要的动作，可选 `message`、`open-link`、`call`、`expand`、`draft`、`remote-images`（显示任意 HTTPS 网站的图片）；声明 `call` 的插件必须提供 MCP 服务。
 - `domains`：允许访问的网站（裸主机名或不含路径的 `https://` origin）。
 - `requiredBySkills`：依赖界面的技能名称，必须对应 `skills/<名称>/SKILL.md`。
 

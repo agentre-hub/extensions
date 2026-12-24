@@ -77,10 +77,10 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
 
   const displayMode = surfaceState?.layout.displayMode ?? 'inline';
   const expandedHeight = surfaceState?.layout.height;
-  isExpandedRef.current = displayMode === 'expanded';
+  isExpandedRef.current = displayMode === 'fullscreen';
 
   useEffect(() => {
-    if (displayMode === 'expanded') {
+    if (displayMode === 'fullscreen') {
       wasExpandedRef.current = true;
       if (expandedHeight && expandedHeight > 0) {
         client.reportSize(expandedHeight);
@@ -136,7 +136,7 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
   }, [client, Boolean(surfaceState)]);
 
   const requestExpand = useCallback(() => {
-    if (surfaceState?.layout.displayMode === 'expanded') return;
+    if (surfaceState?.layout.displayMode === 'fullscreen') return;
     requestedExpandRef.current = true;
     void client.requestDisplayMode('fullscreen').catch(() => {
       requestedExpandRef.current = false;
@@ -174,7 +174,7 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
   const messages = getDiagramMessages(surfaceState.locale);
   const emptySource = complete && !source.trim();
   const rootStyle =
-    displayMode === 'expanded' && expandedHeight && expandedHeight > 0
+    displayMode === 'fullscreen' && expandedHeight && expandedHeight > 0
       ? { minHeight: `${expandedHeight}px` }
       : undefined;
 
@@ -183,7 +183,7 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
       ref={contentRef}
       className="agentre-diagram-root"
       data-reduced-motion={reducedMotion ? 'true' : undefined}
-      data-expanded={displayMode === 'expanded' ? 'true' : undefined}
+      data-expanded={displayMode === 'fullscreen' ? 'true' : undefined}
       style={rootStyle}
       onClickCapture={handleClickCapture}
       onKeyDownCapture={handleKeyDownCapture}

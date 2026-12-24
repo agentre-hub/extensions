@@ -13,7 +13,7 @@ export interface SurfaceState {
   theme: { colorScheme: SurfaceColorScheme; tokens: Record<string, string> };
   locale: string;
   layout: {
-    displayMode: 'inline' | 'expanded';
+    displayMode: 'inline' | 'fullscreen';
     width: number;
     height?: number;
   };

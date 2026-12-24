@@ -82,7 +82,7 @@ function createFakeHost(
       pushState({
         layout:
           mode === 'fullscreen'
-            ? { displayMode: 'expanded', width: 900, height: 700 }
+            ? { displayMode: 'fullscreen', width: 900, height: 700 }
             : { displayMode: 'inline', width: 520 },
       });
       return { mode };

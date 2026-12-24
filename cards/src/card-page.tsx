@@ -99,7 +99,7 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
 
   const displayMode = surfaceState?.layout.displayMode ?? 'inline';
   const expandedHeight = surfaceState?.layout.height;
-  isExpandedRef.current = displayMode === 'expanded';
+  isExpandedRef.current = displayMode === 'fullscreen';
 
   // 监听库自带流程图查看器（portal 到 document.body）的开关，与宿主 expand 模式双向联动
   useEffect(() => {
@@ -125,9 +125,9 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     return () => observer.disconnect();
   }, [client]);
 
-  // 宿主收起（expanded → inline）时同步关闭图片/流程图查看器并重置内容高度测量
+  // 宿主收起（fullscreen → inline）时同步关闭图片/流程图查看器并重置内容高度测量
   useEffect(() => {
-    if (displayMode === 'expanded') {
+    if (displayMode === 'fullscreen') {
       wasExpandedRef.current = true;
       if (expandedHeight && expandedHeight > 0) {
         client.reportSize(expandedHeight);
@@ -435,7 +435,7 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
       : undefined;
   // 流程图查看器采用 fixed 定位且脱离文档流，放大时撑开根容器高度，避免宿主回落到卡片内联高度
   const expandedMinHeight =
-    diagramViewerOpen && displayMode === 'expanded' && expandedHeight && expandedHeight > 0
+    diagramViewerOpen && displayMode === 'fullscreen' && expandedHeight && expandedHeight > 0
       ? `${expandedHeight}px`
       : undefined;
 
