@@ -166,6 +166,32 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("built ui/index.html inside real SurfaceFrame: an external image is requested only after the click, then really shows", async ({
+  page,
+  context,
+}) => {
+  const requested: string[] = [];
+  await context.route("https://photos.example.test/**", (route) => {
+    requested.push(route.request().url());
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="teal"/></svg>',
+    });
+  });
+  await page.goto("/?scenario=image");
+  await expect(page.getByTestId("host-ready")).toHaveText("ready");
+  const inner = innerFrame(page);
+  const load = inner.getByRole("button", { name: /加载图片/ });
+  await expect(load).toBeVisible();
+  expect(requested).toEqual([]);
+
+  await load.click();
+  await expect
+    .poll(() => inner.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  expect(requested).toHaveLength(1);
+});
+
 test("built ui/index.html inside real SurfaceFrame: broken card shows redraw button and sends one ordinary message only on click", async ({
   page,
 }) => {

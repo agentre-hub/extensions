@@ -39,7 +39,8 @@
           "open-link",
           "expand",
           "draft",
-          "text"
+          "text",
+          "remote-images"
         ],
         "requiredBySkills": [
           "cards"

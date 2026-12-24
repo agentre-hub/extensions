@@ -440,6 +440,7 @@
             "expand",
             "message",
             "open-link",
+            "remote-images",
             "text"
           ]
         }

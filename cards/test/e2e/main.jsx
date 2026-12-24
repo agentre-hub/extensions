@@ -9,6 +9,7 @@ import {
 } from "@agentre-hub/agentre-ui/i18n";
 import { SurfaceFrame } from "@agentre-surface-frame";
 import cardPluginHtml from "../../ui/index.html?raw";
+import cardManifest from "../../plugin.json";
 import mermaidAssetUrl from "../../ui/mermaid.min.js?url";
 import "./cards-harness.css";
 
@@ -53,7 +54,12 @@ flowchart TD
 
 const BROKEN_CARD = `<card title="季度预算汇总"><stat label="总额" value="8800"`;
 
+const IMAGE_CARD = `<card title="现场照片">
+![码头](https://photos.example.test/pier.svg)
+</card>`;
+
 function pickScenarioContent(scenario) {
+  if (scenario === "image") return IMAGE_CARD;
   if (scenario === "diagram") return DIAGRAM_CARD;
   if (scenario === "broken") return BROKEN_CARD;
   return ESTIMATE_CARD;
@@ -104,7 +110,7 @@ function CardsHarness() {
       <SurfaceFrame
         html={cardPluginHtml}
         title="对话卡片"
-        actions={["message", "open-link", "expand", "draft", "text"]}
+        actions={cardManifest.extensions["com.agentrehub"].ui.actions}
         assets={["ui/mermaid.min.js"]}
         loadAsset={loadAsset}
         content={pickScenarioContent(scenario)}

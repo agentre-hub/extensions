@@ -11,7 +11,7 @@ export const MAX_UI_ENTRY_BYTES = 1 << 20;
 export const MAX_UI_ASSET_BYTES = 10 << 20;
 export const MAX_UI_ASSETS_TOTAL_BYTES = 20 << 20;
 
-export const UI_ACTIONS = ['message', 'open-link', 'call', 'expand', 'draft', 'text'];
+export const UI_ACTIONS = ['message', 'open-link', 'call', 'expand', 'draft', 'text', 'remote-images'];
 
 const TAG_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // 语言名只取 ASCII：两端都要按小写比对，非 ASCII 的大小写规则在 Go 与浏览器里不同。
