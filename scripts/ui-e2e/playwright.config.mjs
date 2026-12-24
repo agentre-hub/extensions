@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
 const agentreRoot = process.env.AGENTRE_REPO?.trim();
 if (!agentreRoot) {
@@ -11,17 +11,17 @@ const { defineConfig, devices } = await import(
   pathToFileURL(path.join(agentreRoot, 'e2e/node_modules/@playwright/test/index.mjs')).href
 );
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const baseURL = process.env.CARDS_E2E_BASE_URL;
-const outputDir = process.env.CARDS_E2E_OUTPUT_DIR;
+const pluginDir = process.env.UI_E2E_PLUGIN_DIR;
+const baseURL = process.env.UI_E2E_BASE_URL;
+const outputDir = process.env.UI_E2E_OUTPUT_DIR;
 
-if (!baseURL || !outputDir) {
-  throw new Error('cards E2E must be launched via cards/scripts/run-e2e.mjs');
+if (!pluginDir || !baseURL || !outputDir) {
+  throw new Error('UI plugin E2E must be launched via pnpm run test:e2e in the plugin directory');
 }
 
 export default defineConfig({
-  testDir: path.resolve(here, '../test/e2e'),
-  testMatch: ['cards.spec.tsx'],
+  testDir: path.join(pluginDir, 'test/e2e'),
+  testMatch: [`${path.basename(pluginDir)}.spec.tsx`],
   timeout: 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

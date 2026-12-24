@@ -8,8 +8,6 @@ mermaid@12.4.1
 License: MIT
 Author: Knut Sveidqvist
 ------------------------------------------------------------------------
-Bundled Mermaid 12.4.1 runtime (lazy-loaded on demand).
-
 The MIT License (MIT)
 
 Copyright (c) 2014 - 2022 Knut Sveidqvist

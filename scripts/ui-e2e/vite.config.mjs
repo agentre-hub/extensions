@@ -1,10 +1,12 @@
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const cardsDir = path.resolve(here, '..');
-const harnessRoot = path.join(cardsDir, 'test/e2e');
+const pluginDir = process.env.UI_E2E_PLUGIN_DIR;
+if (!pluginDir) {
+  throw new Error('UI plugin E2E must be launched via pnpm run test:e2e in the plugin directory');
+}
+const harnessRoot = path.join(pluginDir, 'test/e2e');
 const agentreRoot = process.env.AGENTRE_REPO?.trim();
 if (!agentreRoot) {
   throw new Error(
@@ -40,7 +42,7 @@ const resolveHarnessCssPlugin = {
   name: 'agentre-harness-css',
   enforce: 'pre',
   transform(code, id) {
-    if (!id.split('?')[0].endsWith('cards-harness.css')) return null;
+    if (!id.split('?')[0].endsWith('-harness.css')) return null;
     let out = code;
     for (const [token, relPath] of Object.entries(harnessCssPaths)) {
       out = out.replaceAll(token, relPath);
@@ -54,7 +56,7 @@ export default defineConfig({
   plugins: [resolveHarnessCssPlugin, react(), tailwindcss()],
   server: {
     fs: {
-      allow: [cardsDir, agentreRoot],
+      allow: [pluginDir, agentreRoot],
     },
   },
   resolve: {
@@ -83,5 +85,5 @@ export default defineConfig({
   optimizeDeps: {
     entries: [path.join(harnessRoot, 'index.html')],
   },
-  cacheDir: path.join(cardsDir, 'node_modules/.vite-cards-e2e'),
+  cacheDir: path.join(pluginDir, 'node_modules/.vite-ui-e2e'),
 });

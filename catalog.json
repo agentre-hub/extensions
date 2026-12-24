@@ -419,8 +419,8 @@
           "api": 1,
           "entry": {
             "path": "ui/index.html",
-            "sha256": "15b0415fe2f5e8690156b0474096c8ee91a1707461756e54d9d756a183be3d24",
-            "size": 698461
+            "sha256": "f4b8b6aabdb08a0e033107266274a1d56acece313af034b3953eed244854c65d",
+            "size": 698275
           },
           "assets": [
             {
@@ -470,8 +470,8 @@
           "api": 1,
           "entry": {
             "path": "ui/index.html",
-            "sha256": "9af5c967798f28ad8f5e0629fbf6448d866867ea7cf479b3da5c2ba94cb3b39f",
-            "size": 423415
+            "sha256": "9758531964a67df135e02ea28b1d321325e4377849178be0361020a562e7f5b9",
+            "size": 423252
           },
           "assets": [
             {

@@ -46,10 +46,6 @@ function addError(errors, field, message) {
   errors.push(`${UI_FIELD}${field ? `.${field}` : ''}: ${message}`);
 }
 
-function fieldValue(raw) {
-  return raw === undefined ? undefined : raw;
-}
-
 function cleanRelativePath(rel) {
   if (rel === '') return { path: '' };
   if (path.isAbsolute(rel) || rel.startsWith('/') || rel.startsWith('\\') || /^[A-Za-z]:/.test(rel)) {

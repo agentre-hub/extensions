@@ -1,3 +1,6 @@
+// 界面插件浏览器测试的共用入口，由各插件目录下的 pnpm run test:e2e 启动：
+// 用 agentre 检出里的 Vite 起测试页，再用其中的 Playwright 运行该插件的 test/e2e/<插件名>.spec.tsx。
+
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createServer } from 'node:net';
@@ -6,6 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const pluginDir = process.cwd();
+const pluginName = path.basename(pluginDir);
 const agentreRoot = process.env.AGENTRE_REPO?.trim();
 if (!agentreRoot) {
   console.error(
@@ -58,7 +63,7 @@ async function main() {
     throw new Error(`Vite binary not found at ${viteBin}`);
   }
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentre-cards-e2e-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `agentre-${pluginName}-e2e-`));
   const outputDir = path.join(tmpDir, 'pw-out');
   fs.mkdirSync(outputDir, { recursive: true });
 
@@ -72,7 +77,7 @@ async function main() {
       viteBin,
       [
         '--config',
-        path.join(here, 'e2e-vite.config.mjs'),
+        path.join(here, 'vite.config.mjs'),
         '--host',
         '127.0.0.1',
         '--port',
@@ -82,7 +87,7 @@ async function main() {
       {
         cwd: path.join(agentreRoot, 'frontend'),
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, AGENTRE_REPO: agentreRoot },
+        env: { ...process.env, AGENTRE_REPO: agentreRoot, UI_E2E_PLUGIN_DIR: pluginDir },
       },
     );
 
@@ -104,7 +109,7 @@ async function main() {
         playwrightCli,
         'test',
         '--config',
-        path.join(here, 'e2e-playwright.config.mjs'),
+        path.join(here, 'playwright.config.mjs'),
         ...process.argv.slice(2),
       ],
       {
@@ -114,8 +119,9 @@ async function main() {
           ...process.env,
           NODE_PATH: path.join(agentreRoot, 'e2e/node_modules'),
           AGENTRE_REPO: agentreRoot,
-          CARDS_E2E_BASE_URL: baseURL,
-          CARDS_E2E_OUTPUT_DIR: outputDir,
+          UI_E2E_PLUGIN_DIR: pluginDir,
+          UI_E2E_BASE_URL: baseURL,
+          UI_E2E_OUTPUT_DIR: outputDir,
         },
       },
     );

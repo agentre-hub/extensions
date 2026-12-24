@@ -4,6 +4,8 @@ import {
   type CardMessages,
 } from 'simple-intelligent-ui/react';
 
+import { isChineseLocale } from './surface-host';
+
 export interface SurfacePluginMessages {
   card: Required<CardMessages>;
   locale: 'zh' | 'en';
@@ -17,10 +19,6 @@ export interface SurfacePluginMessages {
   previousImage: string;
   nextImage: string;
   imageViewerLabel: string;
-}
-
-export function isChineseLocale(locale: string | undefined): boolean {
-  return Boolean(locale && locale.toLowerCase().startsWith('zh'));
 }
 
 export function getSurfaceMessages(locale: string | undefined): SurfacePluginMessages {

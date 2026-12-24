@@ -331,6 +331,70 @@ describe('CardSurfaceApp', () => {
       const radio = screen.getByRole('radio', { name: '摘要' }) as HTMLButtonElement;
       expect(radio.disabled).toBe(false);
     });
+
+    // 撤回后仍能再点同一项重发
+    fireEvent.click(screen.getByRole('radio', { name: '完整 CSV' }));
+    await waitFor(() => expect(host.calls.filter((c) => c.method === 'surface/send')).toHaveLength(2));
+  });
+
+  it('发送后宿主撤回 reply 时保留用户填过的内容，并重新存为草稿', async () => {
+    const card = `<card title="反馈">
+<input name="note" label="说明" />
+<button primary submit>发送</button>
+</card>`;
+    const host = createFakeHost(makeState({ content: { text: card, complete: true } }), {
+      async onSend(req) {
+        host.pushState({ reply: { values: req.values } });
+      },
+    });
+    render(<CardSurfaceApp client={host.client} />);
+    fireEvent.change(await screen.findByLabelText('说明'), { target: { value: '写了很久的说明' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() =>
+      expect(host.calls.filter((c) => c.method === 'surface/draft').at(-1)?.params).toEqual({
+        values: null,
+      }),
+    );
+
+    act(() => {
+      host.pushState({ reply: null });
+    });
+    await waitFor(() => {
+      const note = screen.getByLabelText('说明') as HTMLInputElement;
+      expect(note.disabled).toBe(false);
+      expect(note.value).toBe('写了很久的说明');
+    });
+    expect(host.calls.filter((c) => c.method === 'surface/draft').at(-1)?.params).toEqual({
+      values: { note: '写了很久的说明' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(host.calls.filter((c) => c.method === 'surface/send')).toHaveLength(2));
+    const resent = host.calls.filter((c) => c.method === 'surface/send').at(-1)?.params as {
+      text: string;
+    };
+    expect(resent.text).toContain('写了很久的说明');
+  });
+
+  it('打开时已定格的卡片被撤回 reply 后，用当时发出的内容恢复', async () => {
+    const card = `<card title="反馈">
+<input name="note" label="说明" />
+<button primary submit>发送</button>
+</card>`;
+    const host = createFakeHost(
+      makeState({
+        content: { text: card, complete: true },
+        reply: { values: { action: {}, values: { note: '上次发出的说明' } } },
+      }),
+    );
+    render(<CardSurfaceApp client={host.client} />);
+    expect(await screen.findByDisplayValue('上次发出的说明')).toBeTruthy();
+
+    act(() => {
+      host.pushState({ reply: null });
+    });
+    const note = (await screen.findByLabelText('说明')) as HTMLInputElement;
+    expect(note.value).toBe('上次发出的说明');
   });
 
   it('stripPasswordFields 会剔除密码字段，保留普通字段', () => {

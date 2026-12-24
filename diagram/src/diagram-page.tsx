@@ -4,13 +4,20 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { MermaidDiagram } from 'simple-intelligent-ui/mermaid';
 
-import { getDiagramMessages, isChineseLocale } from './messages';
-import { createMermaidRuntimeLoader } from './runtime-loader';
+import { getDiagramMessages } from './messages';
+import {
+  applyHostTheme,
+  createMermaidAssetLoader,
+  isChineseLocale,
+  prefersReducedMotion,
+  subscribeReducedMotion,
+} from '../../cards/src/surface-host';
 import {
   observeContentHeight,
   type ContentHeightHandle,
@@ -18,46 +25,9 @@ import {
   type SurfaceState,
 } from '../../cards/src/surface-client.mjs';
 
+export const MERMAID_RUNTIME_ASSET = 'ui/mermaid.js';
 const INTERACTIVE_ENTRY_SELECTOR = '.siu-mmd-entry.is-interactive';
 const VIEWER_SELECTOR = '.siu-mmd-viewer';
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', onChange);
-      return () => mq.removeEventListener('change', onChange);
-    }
-    return undefined;
-  }, []);
-
-  return reduced;
-}
-
-function applyHostTheme(theme: SurfaceState['theme'], locale: string): void {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  const scheme = theme.colorScheme === 'dark' ? 'dark' : 'light';
-  root.classList.toggle('dark', scheme === 'dark');
-  root.dataset.theme = scheme;
-  root.style.colorScheme = scheme;
-  if (locale) root.lang = locale;
-  if (theme.tokens && typeof theme.tokens === 'object') {
-    for (const [key, val] of Object.entries(theme.tokens)) {
-      if (typeof val !== 'string' || !val.trim()) continue;
-      const prop = key.startsWith('--') ? key : `--${key}`;
-      root.style.setProperty(prop, val);
-    }
-  }
-}
 
 export interface DiagramSurfaceAppProps {
   client: SurfaceClient;
@@ -74,8 +44,8 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
   const requestedExpandRef = useRef(false);
   const viewerWasOpenRef = useRef(false);
 
-  const reducedMotion = usePrefersReducedMotion();
-  const loadMermaid = useMemo(() => createMermaidRuntimeLoader(client), [client]);
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
+  const loadMermaid = useMemo(() => createMermaidAssetLoader(client, MERMAID_RUNTIME_ASSET), [client]);
 
   useEffect(() => {
     let active = true;

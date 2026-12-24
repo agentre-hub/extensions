@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import {
   CardThemeProvider,
   CardView,
@@ -13,14 +13,20 @@ import {
   buildRedrawMessage,
   cardStateFromReply,
   computeSurfacePlainText,
-  createMermaidAssetLoader,
   deriveCardPhase,
   evaluateCardSubmit,
+  MERMAID_ASSET_PATH,
   parseSurfaceCard,
   stripPasswordFields,
 } from './card-state';
 import { ExpandedImageViewer } from './image-viewer';
 import { getSurfaceMessages } from './messages';
+import {
+  applyHostTheme,
+  createMermaidAssetLoader,
+  prefersReducedMotion,
+  subscribeReducedMotion,
+} from './surface-host';
 import {
   observeContentHeight,
   SurfaceProtocolError,
@@ -32,44 +38,6 @@ import {
 
 const SAFE_URL_RE = /^https?:\/\//i;
 const NARROW_WIDTH_PX = 480;
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', onChange);
-      return () => mq.removeEventListener('change', onChange);
-    }
-    return undefined;
-  }, []);
-
-  return reduced;
-}
-
-function applyHostTheme(theme: SurfaceState['theme'], locale: string): void {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  const scheme = theme.colorScheme === 'dark' ? 'dark' : 'light';
-  root.classList.toggle('dark', scheme === 'dark');
-  root.dataset.theme = scheme;
-  root.style.colorScheme = scheme;
-  if (locale) root.lang = locale;
-  if (theme.tokens && typeof theme.tokens === 'object') {
-    for (const [key, val] of Object.entries(theme.tokens)) {
-      if (typeof val !== 'string' || !val.trim()) continue;
-      const prop = key.startsWith('--') ? key : `--${key}`;
-      root.style.setProperty(prop, val);
-    }
-  }
-}
 
 export interface CardSurfaceAppProps {
   client: SurfaceClient;
@@ -91,13 +59,13 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
   const draftValuesRef = useRef<Record<string, unknown>>({});
   const lastReportedTextRef = useRef<string>('');
   const reportedUnrecognizedRef = useRef<string | null>(null);
-  const hadHostReplyRef = useRef(false);
+  const lastHostReplyRef = useRef<SurfaceState['reply']>(null);
   const wasExpandedRef = useRef(false);
   const isExpandedRef = useRef(false);
   const viewerDetailRef = useRef<CardImageOpen | null>(null);
   viewerDetailRef.current = viewerDetail;
 
-  const reducedMotion = usePrefersReducedMotion();
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
 
   useEffect(() => {
     let active = true;
@@ -131,17 +99,6 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     if (!surfaceState) return;
     applyHostTheme(surfaceState.theme, surfaceState.locale);
   }, [surfaceState?.theme, surfaceState?.locale]);
-
-  // 当宿主撤回定格（reply 从有值变为 null）时恢复可编辑
-  useEffect(() => {
-    const hasReply = Boolean(surfaceState?.reply);
-    if (hadHostReplyRef.current && !hasReply) {
-      setLocalSubmitted(null);
-      setLocalRedrawSent(false);
-      setRedrawError(null);
-    }
-    hadHostReplyRef.current = hasReply;
-  }, [surfaceState?.reply]);
 
   const displayMode = surfaceState?.layout.displayMode ?? 'inline';
   const expandedHeight = surfaceState?.layout.height;
@@ -216,6 +173,26 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     return parseSurfaceCard(surfaceState.content.text, surfaceState.content.complete);
   }, [surfaceState?.content.text, surfaceState?.content.complete]);
 
+  // 宿主撤回定格（reply 从有值变为 null）时恢复可编辑：发送时草稿已清空，改用当时发出的内容续填
+  useEffect(() => {
+    const withdrawn = surfaceState?.reply ? null : lastHostReplyRef.current;
+    lastHostReplyRef.current = surfaceState?.reply ?? null;
+    if (!withdrawn) return;
+    setLocalSubmitted(null);
+    setLocalRedrawSent(false);
+    setRedrawError(null);
+    if (!parsed?.prepared) return;
+    const { card, actions } = parsed.prepared;
+    const sent = stripPasswordFields(
+      card,
+      cardStateFromReply(card, actions, withdrawn.values).values ?? {},
+    );
+    if (Object.keys(sent).length === 0) return;
+    draftValuesRef.current = sent;
+    setInitialDraft(sent);
+    void client.saveDraft(sent).catch(() => {});
+  }, [client, parsed?.prepared, surfaceState?.reply]);
+
   // 内容完整结束后仍无法解析为卡片 → 通知宿主无法识别
   useEffect(() => {
     if (!surfaceState || !parsed) return;
@@ -283,7 +260,7 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     parsed?.segment,
   ]);
 
-  const loadMermaid = useMemo(() => createMermaidAssetLoader(client), [client]);
+  const loadMermaid = useMemo(() => createMermaidAssetLoader(client, MERMAID_ASSET_PATH), [client]);
 
   const cardTheme = useMemo<CardTheme>(
     () => ({

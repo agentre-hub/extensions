@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SurfaceProtocolError, type SurfaceClient, type SurfaceState, type SurfaceValues } from '../../cards/src/surface-client.mjs';
-import { DiagramSurfaceApp } from './diagram-page';
-import { createMermaidRuntimeLoader, MERMAID_RUNTIME_ASSET } from './runtime-loader';
+import { createMermaidAssetLoader } from '../../cards/src/surface-host';
+import { DiagramSurfaceApp, MERMAID_RUNTIME_ASSET } from './diagram-page';
 
 const mockState = vi.hoisted(() => ({
   renders: [] as Array<Record<string, unknown>>,
@@ -255,13 +255,16 @@ describe('diagram runtime loader', () => {
   it('requests the declared asset once, decodes UTF-8, and retries after failure', async () => {
     const calls: string[] = [];
     let fail = true;
-    const loader = createMermaidRuntimeLoader({
-      async loadAsset(assetPath: string) {
-        calls.push(assetPath);
-        if (fail) throw new SurfaceProtocolError('asset_unavailable', 'asset_unavailable');
-        return { path: assetPath, data: new TextEncoder().encode('运行时源码').buffer };
+    const loader = createMermaidAssetLoader(
+      {
+        async loadAsset(assetPath: string) {
+          calls.push(assetPath);
+          if (fail) throw new SurfaceProtocolError('asset_unavailable', 'asset_unavailable');
+          return { path: assetPath, data: new TextEncoder().encode('运行时源码').buffer };
+        },
       },
-    });
+      MERMAID_RUNTIME_ASSET,
+    );
 
     await expect(loader()).rejects.toBeInstanceOf(SurfaceProtocolError);
     fail = false;

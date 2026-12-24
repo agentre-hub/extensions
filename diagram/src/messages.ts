@@ -1,9 +1,7 @@
+import { isChineseLocale } from '../../cards/src/surface-host';
+
 export interface DiagramMessages {
   emptySource: string;
-}
-
-export function isChineseLocale(locale: string | undefined): boolean {
-  return Boolean(locale && locale.toLowerCase().startsWith('zh'));
 }
 
 export function getDiagramMessages(locale: string | undefined): DiagramMessages {
