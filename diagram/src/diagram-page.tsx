@@ -38,7 +38,6 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const heightHandleRef = useRef<ContentHeightHandle | null>(null);
-  const lastReportedTextRef = useRef('');
   const wasExpandedRef = useRef(false);
   const isExpandedRef = useRef(false);
   const requestedExpandRef = useRef(false);
@@ -113,18 +112,6 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
       }
     };
   }, [client, Boolean(surfaceState)]);
-
-  useEffect(() => {
-    if (!surfaceState?.content.complete) return;
-    const text = surfaceState.content.text;
-    if (text === lastReportedTextRef.current) return;
-    lastReportedTextRef.current = text;
-    void client.reportText(text).catch(() => {
-      if (lastReportedTextRef.current === text) {
-        lastReportedTextRef.current = '';
-      }
-    });
-  }, [client, surfaceState?.content.text, surfaceState?.content.complete]);
 
   useEffect(() => {
     if (!surfaceState || typeof MutationObserver === 'undefined') return;

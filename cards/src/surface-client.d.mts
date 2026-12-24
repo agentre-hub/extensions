@@ -34,7 +34,6 @@ export interface SurfaceClient {
   onState(listener: (state: SurfaceState, patch: Partial<SurfaceState>) => void): () => void;
   send(payload: { text: string; values: SurfaceValues }): Promise<void>;
   saveDraft(values: SurfaceValues | null): Promise<void>;
-  reportText(text: string): Promise<void>;
   openLink(url: string): Promise<void>;
   requestDisplayMode(mode: 'inline' | 'fullscreen'): Promise<{ mode: string }>;
   loadAsset(assetPath: string): Promise<{ path: string; data: ArrayBuffer }>;

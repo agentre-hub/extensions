@@ -139,10 +139,6 @@ export function createSurfaceClient(options = {}) {
       await request('surface/draft', { values });
     },
 
-    async reportText(text) {
-      await request('surface/text', { text });
-    },
-
     async openLink(url) {
       await request('ui/open-link', { url });
     },

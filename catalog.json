@@ -419,8 +419,8 @@
           "api": 1,
           "entry": {
             "path": "ui/index.html",
-            "sha256": "f4b8b6aabdb08a0e033107266274a1d56acece313af034b3953eed244854c65d",
-            "size": 698275
+            "sha256": "2165c8bb9dafb5dcabb14398ae74c3af286e107276379d73b34c5caea52ea93e",
+            "size": 696730
           },
           "assets": [
             {
@@ -440,8 +440,7 @@
             "expand",
             "message",
             "open-link",
-            "remote-images",
-            "text"
+            "remote-images"
           ]
         }
       }
@@ -470,8 +469,8 @@
           "api": 1,
           "entry": {
             "path": "ui/index.html",
-            "sha256": "9758531964a67df135e02ea28b1d321325e4377849178be0361020a562e7f5b9",
-            "size": 423252
+            "sha256": "2456a425990c0036e79838d3a28dac624401acdf89ff88a676f1e4da51b7f139",
+            "size": 422974
           },
           "assets": [
             {
@@ -491,8 +490,7 @@
             }
           ],
           "actions": [
-            "expand",
-            "text"
+            "expand"
           ]
         }
       }

@@ -39,12 +39,10 @@ for (const theme of ["light", "dark"]) {
       await expect(figure.locator(".siu-mmd-stage svg")).toContainText(marker);
       await expect(figure).toHaveAttribute("data-theme", theme);
     }
-
-    await expect(page.getByTestId("host-text")).toContainText("classDiagram");
   });
 }
 
-test("streaming draws progressively without error flicker, then settles and reports the source text", async ({
+test("streaming draws progressively without error flicker, then settles", async ({
   page,
 }) => {
   const inner = await openHarness(page, "preset=flowchart&complete=false&theme=light&locale=zh-CN");
@@ -90,9 +88,6 @@ test("streaming draws progressively without error flicker, then settles and repo
 
   const failedSeen = await inner.locator("body").evaluate(() => window.__failedSeen);
   expect(failedSeen).toBe(false);
-
-  await expect(page.getByTestId("host-text")).toContainText("flowchart TD");
-  await expect(page.getByTestId("host-text")).toContainText("完成");
 
   await page.waitForTimeout(400);
   const heightsBefore = await page.getByTestId("host-heights").textContent();

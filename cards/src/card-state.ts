@@ -8,7 +8,6 @@ import {
   isCardField,
   parseReply,
   prepareCardActions,
-  replyPlainText,
   type Card,
   type CardActionDescriptor,
   type CardActionRequest,
@@ -22,7 +21,6 @@ import {
 import type { SurfaceValues } from './surface-client.mjs';
 
 export const MAX_SURFACE_MESSAGE_LENGTH = 8000;
-export const MAX_SURFACE_TEXT_BYTES = 256 * 1024;
 export const SURFACE_RECORD_ID = 'agentre-surface-card';
 export const MERMAID_ASSET_PATH = 'ui/mermaid.min.js';
 
@@ -219,28 +217,6 @@ export function truncateMessageText(
   return `${text.slice(0, cut)}…`;
 }
 
-/** 安全截断字符串到最大 UTF-8 字节数。 */
-export function truncateUtf8(text: string, maxBytes = MAX_SURFACE_TEXT_BYTES): string {
-  const encoder = new TextEncoder();
-  if (encoder.encode(text).length <= maxBytes) return text;
-  let lo = 0;
-  let hi = text.length;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (encoder.encode(text.slice(0, mid)).length <= maxBytes) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  let cut = lo;
-  if (cut > 0) {
-    const prev = text.charCodeAt(cut - 1);
-    if (prev >= 0xd800 && prev <= 0xdbff) cut -= 1;
-  }
-  return text.slice(0, cut);
-}
-
 export interface SubmitEvaluation {
   ok: true;
   record: CardState;
@@ -288,19 +264,6 @@ export function deriveCardPhase(
   complete: boolean,
 ): CardPhase {
   return cardPhase(segment, record, { streaming: !complete });
-}
-
-/** 计算供复制、搜索与导出的纯文本版（优先反映当前填写值或定格快照）。 */
-export function computeSurfacePlainText(
-  source: string,
-  record: CardState,
-  liveValues?: Record<string, unknown>,
-): string {
-  const effectiveRecord: CardState =
-    record.status === 'open' && liveValues && Object.keys(liveValues).length > 0
-      ? { ...record, values: { ...(record.values ?? {}), ...liveValues } }
-      : record;
-  return truncateUtf8(replyPlainText(source, [effectiveRecord]), MAX_SURFACE_TEXT_BYTES);
 }
 
 /** 为降级/写断的卡片生成用户点击「让 agent 重画」后发出的简短普通消息。 */

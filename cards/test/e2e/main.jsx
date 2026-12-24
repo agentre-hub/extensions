@@ -77,7 +77,6 @@ function CardsHarness() {
   const [requestedAssets, setRequestedAssets] = React.useState([]);
   const [reply, setReply] = React.useState(null);
   const [draft, setDraft] = React.useState(null);
-  const [plainText, setPlainText] = React.useState("");
   const [heights, setHeights] = React.useState([]);
 
   const loadAsset = React.useCallback(
@@ -104,7 +103,6 @@ function CardsHarness() {
       <pre data-testid="host-messages">{JSON.stringify(sentMessages)}</pre>
       <pre data-testid="host-assets">{JSON.stringify(requestedAssets)}</pre>
       <pre data-testid="host-draft">{JSON.stringify(draft)}</pre>
-      <pre data-testid="host-text">{plainText}</pre>
       <pre data-testid="host-heights">{JSON.stringify(heights)}</pre>
       <div data-testid="surface-container">
       <SurfaceFrame
@@ -122,7 +120,6 @@ function CardsHarness() {
         labels={{ collapse: "收起", sent: "已发送", sendFailed: "发送失败" }}
         onReady={() => setReady(true)}
         onDraft={(next) => setDraft(next)}
-        onText={(next) => setPlainText(next)}
         onHeightChange={(h) => setHeights((prev) => [...prev, h])}
         onSend={async (request) => {
           setSentMessages((prev) => [...prev, request]);

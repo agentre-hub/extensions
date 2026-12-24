@@ -73,9 +73,6 @@ function createFakeHost(
     async saveDraft(values) {
       calls.push({ method: 'surface/draft', params: { values } });
     },
-    async reportText(text) {
-      calls.push({ method: 'surface/text', params: { text } });
-    },
     async openLink(url) {
       calls.push({ method: 'ui/open-link', params: { url } });
     },
@@ -131,7 +128,7 @@ afterEach(() => {
 });
 
 describe('CardSurfaceApp', () => {
-  it('渲染卡片、支持流式更新、上报文本版并在无法识别时通知宿主', async () => {
+  it('渲染卡片、支持流式更新，写到一半时不误报无法识别', async () => {
     const partial = '<card title="估算"><stat label="总量" value="10" />';
     const full = '<card title="估算"><stat label="总量" value="10" /><button primary submit action="ok">确认</button></card>';
     const host = createFakeHost(makeState({ content: { text: partial, complete: false } }));
@@ -147,51 +144,7 @@ describe('CardSurfaceApp', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '确认' })).toBeTruthy();
-      const textCalls = host.calls.filter((c) => c.method === 'surface/text');
-      expect(textCalls.length).toBeGreaterThan(0);
-      expect(String((textCalls.at(-1)?.params as { text: string }).text)).toContain('估算');
     });
-  });
-
-  it('流式结束后（含文本未再变化时）与字段值变化后均会更新上报文字版', async () => {
-    vi.useFakeTimers();
-    const card = `<card title="预算">
-<slider name="qty" label="数量" min="0" max="100" step="10" default="20" />
-<calc name="total_price" value="{qty * 5}" />
-<stat label="总额" value="{total_price}" unit="元" />
-<button primary submit action="ok">确认</button>
-</card>`;
-    // 流式最后一块已带完整文本，随后仅将 complete 置为 true
-    const host = createFakeHost(makeState({ content: { text: card, complete: false } }));
-
-    render(<CardSurfaceApp client={host.client} />);
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(host.calls.filter((c) => c.method === 'surface/text')).toHaveLength(0);
-
-    // 仅 complete 从 false → true，正文不变，仍须上报文字版
-    act(() => {
-      host.pushState({ content: { text: card, complete: true } });
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    const afterComplete = host.calls.filter((c) => c.method === 'surface/text');
-    expect(afterComplete.length).toBe(1);
-    expect((afterComplete[0].params as { text: string }).text).toContain('100');
-
-    // 修改滑块值到 60（index 6 → total_price 300）后文字版随之更新
-    const slider = screen.getByRole('slider') as HTMLInputElement;
-    fireEvent.change(slider, { target: { value: '6' } });
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-      await Promise.resolve();
-    });
-    const afterEdit = host.calls.filter((c) => c.method === 'surface/text');
-    expect(afterEdit.length).toBe(2);
-    expect((afterEdit.at(-1)?.params as { text: string }).text).toContain('300');
   });
 
   it('内容无法解析为卡片时发送 surface/unrecognized，流式未结束时不误报', async () => {

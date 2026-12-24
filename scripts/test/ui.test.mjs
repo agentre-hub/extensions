@@ -88,7 +88,7 @@ test('buildCatalog: UI 插件带规范化后的界面清单，只供界面的插
         { placement: 'fence', name: 'SketchLang' },
         { placement: 'sidebar', name: 7 },
       ],
-      actions: ['open-link', 'message', 'message', 'expand', 'draft', 'text', 'remote-images'],
+      actions: ['open-link', 'message', 'message', 'expand', 'draft', 'remote-images'],
       domains: ['Tiles.Example.com', 'https://tiles.example.com:443', 'https://api.example.com:8443'],
       requiredBySkills: ['draw'],
     },
@@ -112,7 +112,7 @@ test('buildCatalog: UI 插件带规范化后的界面清单，只供界面的插
         { placement: 'fence', name: 'sketchlang' },
         { placement: 'tag', name: 'quill-2' },
       ],
-      actions: ['draft', 'expand', 'message', 'open-link', 'remote-images', 'text'],
+      actions: ['draft', 'expand', 'message', 'open-link', 'remote-images'],
       domains: ['https://api.example.com:8443', 'https://tiles.example.com'],
       unsupported_placements: ['sidebar'],
     });

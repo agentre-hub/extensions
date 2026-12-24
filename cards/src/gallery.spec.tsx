@@ -18,7 +18,6 @@ const GALLERY = galleryFixtures as GalleryEntry[];
 function createSilentHost(text: string, locale: string) {
   const errors: string[] = [];
   let unrecognized = false;
-  let plainText = '';
 
   const state: SurfaceState = {
     content: { text, complete: true },
@@ -38,9 +37,6 @@ function createSilentHost(text: string, locale: string) {
     onState: () => () => {},
     async send() {},
     async saveDraft() {},
-    async reportText(value) {
-      plainText = value;
-    },
     async openLink() {},
     async requestDisplayMode(mode) {
       return { mode };
@@ -66,9 +62,6 @@ function createSilentHost(text: string, locale: string) {
     get unrecognized() {
       return unrecognized;
     },
-    get plainText() {
-      return plainText;
-    },
   };
 }
 
@@ -93,7 +86,6 @@ describe('simple-intelligent-ui v0.6.0 gallery samples', () => {
 
         await waitFor(() => {
           expect(container.querySelector('.hc')).toBeTruthy();
-          expect(host.plainText.trim().length).toBeGreaterThan(0);
         });
         expect(host.errors).toEqual([]);
         expect(host.unrecognized).toBe(false);

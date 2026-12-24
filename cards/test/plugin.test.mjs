@@ -36,7 +36,7 @@ test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能�
     `ui/mermaid.min.js 体积 ${ui.assets[0].size} 须在 1 MiB..10 MiB 内`,
   );
   assert.deepEqual(ui.claims, [{ placement: 'tag', name: 'card' }]);
-  assert.deepEqual(ui.actions, ['draft', 'expand', 'message', 'open-link', 'remote-images', 'text']);
+  assert.deepEqual(ui.actions, ['draft', 'expand', 'message', 'open-link', 'remote-images']);
   assert.equal(ui.domains, undefined, '对话卡片不声明外链域名');
 
   const icon = fs.readFileSync(path.join(CARDS_DIR, 'icon.svg'), 'utf8');

@@ -190,9 +190,6 @@ function createFakeHost(
     async saveDraft(values) {
       calls.push({ method: 'surface/draft', params: { values } });
     },
-    async reportText(text) {
-      calls.push({ method: 'surface/text', params: { text } });
-    },
     async openLink(url) {
       calls.push({ method: 'ui/open-link', params: { url } });
     },
@@ -284,7 +281,6 @@ describe('DiagramSurfaceApp', () => {
 
     await waitFor(() => expect(screen.getByTestId('mock-diagram')).toBeTruthy());
     expect(mockState.renders.at(-1)).toMatchObject({ source: partial, streaming: true });
-    expect(host.calls.some((c) => c.method === 'surface/text')).toBe(false);
     expect(host.calls.some((c) => c.method === 'surface/unrecognized')).toBe(false);
 
     act(() => {
@@ -293,17 +289,11 @@ describe('DiagramSurfaceApp', () => {
     await waitFor(() =>
       expect(mockState.renders.at(-1)).toMatchObject({ source: full, streaming: true }),
     );
-    expect(host.calls.some((c) => c.method === 'surface/text')).toBe(false);
 
     act(() => {
       host.pushState({ content: { text: full, complete: true } });
     });
     await waitFor(() => expect(mockState.renders.at(-1)).toMatchObject({ streaming: false }));
-    await waitFor(() => {
-      const textCalls = host.calls.filter((c) => c.method === 'surface/text');
-      expect(textCalls).toHaveLength(1);
-      expect((textCalls[0]?.params as { text: string }).text).toBe(full);
-    });
 
     // Loading the runtime goes through the host asset RPC, once, and feeds the component loader.
     await waitFor(() => expect(mockState.loaded).toBe('/* mermaid runtime */'));
@@ -315,16 +305,14 @@ describe('DiagramSurfaceApp', () => {
       ),
     ).toHaveLength(1);
 
-    // A changed complete source updates the text version.
+    // A changed complete source is drawn again.
     const next = 'flowchart LR\n  X[甲] --> Y[乙]\n';
     act(() => {
       host.pushState({ content: { text: next, complete: true } });
     });
-    await waitFor(() => {
-      const textCalls = host.calls.filter((c) => c.method === 'surface/text');
-      expect(textCalls).toHaveLength(2);
-      expect((textCalls[1]?.params as { text: string }).text).toBe(next);
-    });
+    await waitFor(() =>
+      expect(mockState.renders.at(-1)).toMatchObject({ source: next, streaming: false }),
+    );
   });
 
   it('follows the host theme, locale, tokens and reduced motion', async () => {

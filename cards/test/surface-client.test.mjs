@@ -121,18 +121,12 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
     (err) => err instanceof SurfaceProtocolError && err.reason === 'already_sent' && err.message === 'Already sent',
   );
 
-  // 其余方法：draft / text / openLink / requestDisplayMode / loadAsset / unrecognized / error
+  // 其余方法：draft / openLink / requestDisplayMode / loadAsset / unrecognized / error
   const draftP = client.saveDraft({ qty: 5 });
   const draftMsg = env.sentToHost.at(-1);
   assert.equal(draftMsg.method, 'surface/draft');
   env.deliverFromHost({ jsonrpc: '2.0', id: draftMsg.id, result: {} });
   await draftP;
-
-  const textP = client.reportText('plain text');
-  const textMsg = env.sentToHost.at(-1);
-  assert.equal(textMsg.method, 'surface/text');
-  env.deliverFromHost({ jsonrpc: '2.0', id: textMsg.id, result: {} });
-  await textP;
 
   const linkP = client.openLink('https://example.com');
   const linkMsg = env.sentToHost.at(-1);

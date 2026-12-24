@@ -58,9 +58,6 @@ test("built ui/index.html inside real SurfaceFrame: drag slider recalculates, cl
   const settledHeights = JSON.parse((await page.getByTestId("host-heights").textContent()) ?? "[]");
   expect(settledHeights.length).toBeLessThan(15);
 
-  // Plain text version reported to host
-  await expect(page.getByTestId("host-text")).toContainText("存储成本估算");
-
   // Click submit button -> exactly one message received by host
   const submitBtn = inner.getByRole("button", { name: "确认方案" });
   await submitBtn.click();

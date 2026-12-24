@@ -54,7 +54,6 @@ function DiagramHarness() {
   const [theme, setTheme] = React.useState(initialParams.get("theme") || "light");
   const [, setLocaleState] = React.useState(initialParams.get("locale") || "zh-CN");
   const [ready, setReady] = React.useState(false);
-  const [plainText, setPlainText] = React.useState("");
   const [heights, setHeights] = React.useState([]);
 
   React.useEffect(() => {
@@ -85,13 +84,12 @@ function DiagramHarness() {
   return (
     <main style={{ maxWidth: "600px", margin: "16px auto", padding: "0 12px" }}>
       <div data-testid="host-ready">{ready ? "ready" : "booting"}</div>
-      <pre data-testid="host-text">{plainText}</pre>
       <pre data-testid="host-heights">{JSON.stringify(heights)}</pre>
       <div data-testid="surface-container">
         <SurfaceFrame
           html={diagramPluginHtml}
           title="流程图"
-          actions={["expand", "text"]}
+          actions={["expand"]}
           assets={["ui/mermaid.js"]}
           content={content}
           complete={complete}
@@ -102,7 +100,6 @@ function DiagramHarness() {
             return runtimeBytes.slice().buffer;
           }}
           onReady={() => setReady(true)}
-          onText={(next) => setPlainText(next)}
           onHeightChange={(next) => setHeights((prev) => [...prev, next])}
         />
       </div>

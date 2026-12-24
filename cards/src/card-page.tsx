@@ -12,7 +12,6 @@ import {
   buildOpenCardRecord,
   buildRedrawMessage,
   cardStateFromReply,
-  computeSurfacePlainText,
   deriveCardPhase,
   evaluateCardSubmit,
   MERMAID_ASSET_PATH,
@@ -50,14 +49,12 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
   const [localRedrawSent, setLocalRedrawSent] = useState(false);
   const [redrawSending, setRedrawSending] = useState(false);
   const [redrawError, setRedrawError] = useState<string | null>(null);
-  const [draftRevision, setDraftRevision] = useState(0);
   const [viewerDetail, setViewerDetail] = useState<CardImageOpen | null>(null);
   const [diagramViewerOpen, setDiagramViewerOpen] = useState(false);
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const heightHandleRef = useRef<ContentHeightHandle | null>(null);
   const draftValuesRef = useRef<Record<string, unknown>>({});
-  const lastReportedTextRef = useRef<string>('');
   const reportedUnrecognizedRef = useRef<string | null>(null);
   const lastHostReplyRef = useRef<SurfaceState['reply']>(null);
   const wasExpandedRef = useRef(false);
@@ -233,33 +230,6 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
     return deriveCardPhase(parsed.segment, effectiveRecord, surfaceState.content.complete);
   }, [parsed?.segment, effectiveRecord, surfaceState?.content.complete]);
 
-  // 内容完整结束后持续同步纯文本版供宿主复制、搜索与导出（流式结束后、字段编辑与定格时均更新）
-  useEffect(() => {
-    if (!surfaceState || !surfaceState.content.complete || !parsed?.segment || !effectiveRecord) {
-      return;
-    }
-    const plain = computeSurfacePlainText(
-      surfaceState.content.text,
-      effectiveRecord,
-      draftValuesRef.current,
-    );
-    if (!plain || plain === lastReportedTextRef.current) return;
-    lastReportedTextRef.current = plain;
-    void client.reportText(plain).catch(() => {
-      // 文本上报失败时清掉缓存，下次状态变化可重试
-      if (lastReportedTextRef.current === plain) {
-        lastReportedTextRef.current = '';
-      }
-    });
-  }, [
-    client,
-    surfaceState?.content.text,
-    surfaceState?.content.complete,
-    effectiveRecord,
-    draftRevision,
-    parsed?.segment,
-  ]);
-
   const loadMermaid = useMemo(() => createMermaidAssetLoader(client, MERMAID_ASSET_PATH), [client]);
 
   const cardTheme = useMemo<CardTheme>(
@@ -322,7 +292,6 @@ export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
       if (Object.keys(cleanDelta).length === 0) return { ok: true as const };
       const merged = { ...draftValuesRef.current, ...cleanDelta };
       draftValuesRef.current = merged;
-      setDraftRevision((n) => n + 1);
       try {
         await client.saveDraft(merged);
       } catch {

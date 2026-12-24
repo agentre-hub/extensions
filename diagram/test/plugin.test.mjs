@@ -30,7 +30,7 @@ test('diagram plugin.json、icon.svg、ui/index.html、附带运行时与许可�
     { placement: 'fence', name: 'mermaid' },
     { placement: 'fence', name: 'mmd' },
   ]);
-  assert.deepEqual(ui.actions, ['expand', 'text']);
+  assert.deepEqual(ui.actions, ['expand']);
   assert.equal(ui.domains, undefined, '流程图不声明外链域名');
   assert.ok(Array.isArray(ui.assets) && ui.assets.length === 1, '流程图必须声明一份附带运行时');
   assert.equal(ui.assets[0].path, 'ui/mermaid.js');
