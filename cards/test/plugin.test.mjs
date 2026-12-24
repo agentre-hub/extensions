@@ -22,7 +22,7 @@ test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能�
 
   const skillNames = await scanSkillNames(CARDS_DIR);
   assert.deepEqual(skillNames, ['cards']);
-  assert.deepEqual(ext.ui.requiredBySkills, ['cards']);
+  assert.deepEqual(ext.ui.claims.find((c) => c.name === 'card').requiredBySkills, ['cards']);
 
   const { ui, errors } = await parsePluginUI(CARDS_DIR, ext.ui, { hasServer: false, skillNames });
   assert.deepEqual(errors, []);

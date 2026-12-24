@@ -84,13 +84,12 @@ test('buildCatalog: UI 插件带规范化后的界面清单，只供界面的插
       entry: './ui/index.html',
       assets: ['ui/engine.js', './ui/a.css'],
       claims: [
-        { placement: 'tag', name: 'quill-2' },
+        { placement: 'tag', name: 'quill-2', requiredBySkills: ['draw'] },
         { placement: 'fence', name: 'SketchLang' },
-        { placement: 'sidebar', name: 7 },
+        { placement: 'sidebar', name: 7, requiredBySkills: 'later' },
       ],
       actions: ['open-link', 'message', 'message', 'expand', 'draft', 'remote-images'],
       domains: ['Tiles.Example.com', 'https://tiles.example.com:443', 'https://api.example.com:8443'],
-      requiredBySkills: ['draw'],
     },
     { skills: ['draw'] },
   );
@@ -131,7 +130,7 @@ test('checkRepo: 接受只有界面的插件、带服务的调用动作与依赖
     {
       ui: baseUI({
         actions: ['call', 'message'],
-        requiredBySkills: ['draw'],
+        claims: [{ placement: 'tag', name: 'quill', requiredBySkills: ['draw'] }],
       }),
       skills: ['draw', 'count'],
       mcp: { main: { type: 'http', url: 'https://api.example.com/mcp' } },
@@ -208,7 +207,8 @@ test('checkRepo: 非法界面声明的每一项都按名目拒绝', async () => 
     ['不认识的动作', { actions: ['message', 'teleport'] }, /\.actions\[1\]/],
     ['通配符域名', { domains: ['ok.example.com', '*.example.com'] }, /\.domains\[1\]/],
     ['明文 http 域名', { domains: ['http://example.com'] }, /\.domains\[0\]/],
-    ['不存在的技能', { requiredBySkills: ['draw'] }, /\.requiredBySkills\[0\]/],
+    ['不存在的技能', claims([{ ...claim('tag', 'quill'), requiredBySkills: ['draw'] }]), /\.claims\[0\]\.requiredBySkills\[0\]/],
+    ['依赖的技能不是列表', claims([{ ...claim('tag', 'quill'), requiredBySkills: 'draw' }]), /\.claims\[0\]\.requiredBySkills/],
     ['没有服务却声明调用动作', { actions: ['call'] }, /\.actions/],
   ];
   for (const [name, overrides, pattern] of cases) {

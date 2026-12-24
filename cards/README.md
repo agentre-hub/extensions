@@ -6,7 +6,7 @@ Agentre 官方界面插件，基于 `simple-intelligent-ui` 显示两种内容�
 
 - **接管内容**：正文标签 `card`（`<card>…</card>`）；代码块 `mermaid`、`mmd`
 - **附带文件**：`ui/mermaid.min.js`（真有流程图时才按需请求）
-- **技能**：`skills/cards/SKILL.md`（精简速查 + 本地计算说明）与 `skills/cards/reference.md`（完整属性参考），均由构建脚本基于 `src/skill/*.md` 与 `simple-intelligent-ui/prompt` 自动生成，声明为依赖界面 `requiredBySkills: ["cards"]`
+- **技能**：`skills/cards/SKILL.md`（精简速查 + 本地计算说明）与 `skills/cards/reference.md`（完整属性参考），均由构建脚本基于 `src/skill/*.md` 与 `simple-intelligent-ui/prompt` 自动生成，写在 `card` 那一项接管的 `requiredBySkills` 里
 - **声明动作**：`message`、`open-link`、`expand`、`draft`、`remote-images`（外部图片点击后才加载）
 - **联网域名**：无
 - **MCP 服务**：无（纯界面插件，设备离线时同样可用）

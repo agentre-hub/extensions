@@ -33,7 +33,10 @@
         "claims": [
           {
             "placement": "tag",
-            "name": "card"
+            "name": "card",
+            "requiredBySkills": [
+              "cards"
+            ]
           },
           {
             "placement": "fence",
@@ -50,9 +53,6 @@
           "expand",
           "draft",
           "remote-images"
-        ],
-        "requiredBySkills": [
-          "cards"
         ]
       }
     }

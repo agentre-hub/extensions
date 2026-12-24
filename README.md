@@ -51,10 +51,9 @@ node scripts/check.mjs
 插件可以在 `plugin.json` 的 `extensions.com.agentrehub.ui` 中声明界面部分，由桌面端与控制台共用：
 
 - `api`：界面接口版本（当前为 `1`）。`entry`：入口网页（`.html`，最大 1 MiB）。`assets`：附带文件列表（单个最大 10 MiB，合计最大 20 MiB），路径均相对于插件目录，不允许越出插件目录。
-- `claims`：接管的内容。`placement` 为 `tag` 时，名称只能以小写字母开头，仅含小写字母、数字与连字符，最长 32 个字符，且不能是标准网页标签名；为 `fence` 时按语言名匹配，不分大小写。至少声明一项；不认识的位置会被忽略，不影响安装。
+- `claims`：接管的内容。`placement` 为 `tag` 时，名称只能以小写字母开头，仅含小写字母、数字与连字符，最长 32 个字符，且不能是标准网页标签名；为 `fence` 时按语言名匹配，不分大小写。至少声明一项；不认识的位置会被忽略，不影响安装。每一项可以带 `requiredBySkills`：教 agent 写这项内容的技能名称，必须对应 `skills/<名称>/SKILL.md`；这项内容不由本插件显示时，这些技能不提供给 agent。
 - `actions`：需要的动作，可选 `message`、`open-link`、`call`、`expand`、`draft`、`remote-images`（显示任意 HTTPS 网站的图片）；声明 `call` 的插件必须提供 MCP 服务。
 - `domains`：允许访问的网站（裸主机名或不含路径的 `https://` origin）。
-- `requiredBySkills`：依赖界面的技能名称，必须对应 `skills/<名称>/SKILL.md`。
 
 只有界面、没有 MCP 服务与技能的插件同样合法。`scripts/check.mjs` 会按上述规则校验，并在插件带有构建脚本时检查 `mcp.json` 引用的构建产物已提交；`scripts/build-catalog.mjs` 会把规范化后的界面清单（含接管内容与动作）写入目录条目的 `manifest.ui`。
 

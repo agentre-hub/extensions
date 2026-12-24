@@ -201,6 +201,23 @@ function validateDomainEntry(entry) {
   return { origin };
 }
 
+/** 一项接管里的 requiredBySkills：教 agent 写这项内容的技能，都要是插件自带的。 */
+function checkRequiredBySkills(names, field, skillNames, errors) {
+  if (names === undefined || names === null) return;
+  if (!Array.isArray(names)) {
+    addError(errors, field, '必须为字符串数组');
+    return;
+  }
+  names.forEach((raw, i) => {
+    const name = raw ?? '';
+    if (typeof name !== 'string') {
+      addError(errors, `${field}[${i}]`, `类型不正确 (${typeof name})`);
+    } else if (!skillNames.includes(name)) {
+      addError(errors, `${field}[${i}]`, `没有这个技能 (${name})`);
+    }
+  });
+}
+
 /**
  * 解析并校验插件的界面部分。没有这一节时返回 ui: null。
  * @param {string} dir 插件目录
@@ -370,6 +387,7 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
         addError(errors, `${field}.name`, `重复的接管内容 (${declared})`);
         continue;
       }
+      checkRequiredBySkills(raw.requiredBySkills, `${field}.requiredBySkills`, skillNames, errors);
       claims.push({ placement, name });
     }
     claims.sort((a, b) => compareStrings(`${a.placement}:${a.name}`, `${b.placement}:${b.name}`));
@@ -430,26 +448,6 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
     }
   }
   const normalizedDomains = sortedUnique(domains);
-
-  // requiredBySkills
-  const rawRequired = rawUI.requiredBySkills;
-  if (rawRequired !== undefined && rawRequired !== null) {
-    if (!Array.isArray(rawRequired)) {
-      addError(errors, 'requiredBySkills', '必须为字符串数组');
-    } else {
-      for (let i = 0; i < rawRequired.length; i++) {
-        const rawName = rawRequired[i];
-        if (rawName !== null && rawName !== undefined && typeof rawName !== 'string') {
-          addError(errors, `requiredBySkills[${i}]`, `类型不正确 (${typeof rawName})`);
-          continue;
-        }
-        const name = rawName === null || rawName === undefined ? '' : rawName;
-        if (!skillNames.includes(name)) {
-          addError(errors, `requiredBySkills[${i}]`, `没有这个技能 (${name})`);
-        }
-      }
-    }
-  }
 
   if (errors.length > 0) {
     return { ui: null, errors };
