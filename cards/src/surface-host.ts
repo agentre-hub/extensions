@@ -1,5 +1,4 @@
 // 界面插件页面共用的宿主环境适配：主题与语言、减少动效、按需加载的 Mermaid 运行时。
-// 流程图插件也直接引用本文件，因此这里不能引入 react 等依赖，否则会按本目录解析出第二份。
 
 import type { SurfaceClient, SurfaceState } from './surface-client.mjs';
 

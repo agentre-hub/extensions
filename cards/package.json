@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Agentre 官方对话卡片界面插件",
+  "description": "Agentre 官方卡片与流程图界面插件",
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.23.0",
   "engines": {

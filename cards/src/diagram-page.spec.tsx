@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SurfaceProtocolError, type SurfaceClient, type SurfaceState, type SurfaceValues } from '../../cards/src/surface-client.mjs';
-import { createMermaidAssetLoader } from '../../cards/src/surface-host';
-import { DiagramSurfaceApp, MERMAID_RUNTIME_ASSET } from './diagram-page';
+import { SurfaceProtocolError, type SurfaceClient, type SurfaceState, type SurfaceValues } from './surface-client.mjs';
+import { createMermaidAssetLoader } from './surface-host';
+import { MERMAID_ASSET_PATH } from './card-state';
+import { DiagramSurfaceApp } from './diagram-page';
 
 const mockState = vi.hoisted(() => ({
   renders: [] as Array<Record<string, unknown>>,
@@ -139,7 +140,7 @@ interface RecordedCall {
 
 function makeState(overrides: Partial<SurfaceState> = {}): SurfaceState {
   return {
-    content: { text: '', complete: true },
+    content: { claim: { placement: 'fence', name: 'mermaid' }, text: '', complete: true },
     theme: {
       colorScheme: 'light',
       tokens: {
@@ -260,14 +261,14 @@ describe('diagram runtime loader', () => {
           return { path: assetPath, data: new TextEncoder().encode('运行时源码').buffer };
         },
       },
-      MERMAID_RUNTIME_ASSET,
+      MERMAID_ASSET_PATH,
     );
 
     await expect(loader()).rejects.toBeInstanceOf(SurfaceProtocolError);
     fail = false;
     expect(await loader()).toBe('运行时源码');
     expect(await loader()).toBe('运行时源码');
-    expect(calls).toEqual([MERMAID_RUNTIME_ASSET, MERMAID_RUNTIME_ASSET]);
+    expect(calls).toEqual([MERMAID_ASSET_PATH, MERMAID_ASSET_PATH]);
   });
 });
 
@@ -275,7 +276,7 @@ describe('DiagramSurfaceApp', () => {
   it('draws while streaming, stops error flicker, reports the source as text only when complete', async () => {
     const partial = 'flowchart TD\n  A[开始] --> B[处理]\n';
     const full = `${partial}  B --> C[完成]\n`;
-    const host = createFakeHost(makeState({ content: { text: partial, complete: false } }));
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'fence', name: 'mermaid' }, text: partial, complete: false } }));
 
     render(<DiagramSurfaceApp client={host.client} />);
 
@@ -284,14 +285,14 @@ describe('DiagramSurfaceApp', () => {
     expect(host.calls.some((c) => c.method === 'surface/unrecognized')).toBe(false);
 
     act(() => {
-      host.pushState({ content: { text: full, complete: false } });
+      host.pushState({ content: { claim: { placement: 'fence', name: 'mermaid' }, text: full, complete: false } });
     });
     await waitFor(() =>
       expect(mockState.renders.at(-1)).toMatchObject({ source: full, streaming: true }),
     );
 
     act(() => {
-      host.pushState({ content: { text: full, complete: true } });
+      host.pushState({ content: { claim: { placement: 'fence', name: 'mermaid' }, text: full, complete: true } });
     });
     await waitFor(() => expect(mockState.renders.at(-1)).toMatchObject({ streaming: false }));
 
@@ -301,14 +302,14 @@ describe('DiagramSurfaceApp', () => {
       host.calls.filter(
         (c) =>
           c.method === 'surface/asset' &&
-          (c.params as { path: string }).path === MERMAID_RUNTIME_ASSET,
+          (c.params as { path: string }).path === MERMAID_ASSET_PATH,
       ),
     ).toHaveLength(1);
 
     // A changed complete source is drawn again.
     const next = 'flowchart LR\n  X[甲] --> Y[乙]\n';
     act(() => {
-      host.pushState({ content: { text: next, complete: true } });
+      host.pushState({ content: { claim: { placement: 'fence', name: 'mermaid' }, text: next, complete: true } });
     });
     await waitFor(() =>
       expect(mockState.renders.at(-1)).toMatchObject({ source: next, streaming: false }),
@@ -331,7 +332,7 @@ describe('DiagramSurfaceApp', () => {
     try {
       const host = createFakeHost(
         makeState({
-          content: { text: 'sequenceDiagram\n  用户->>系统: 请求\n', complete: true },
+          content: { claim: { placement: 'fence', name: 'mermaid' }, text: 'sequenceDiagram\n  用户->>系统: 请求\n', complete: true },
           locale: 'en-US',
           theme: {
             colorScheme: 'dark',
@@ -369,7 +370,7 @@ describe('DiagramSurfaceApp', () => {
 
   it('opens the enlarged viewer through surface expand on click and Enter, then collapses on close', async () => {
     const host = createFakeHost(
-      makeState({ content: { text: 'flowchart TD\n  A --> B\n', complete: true } }),
+      makeState({ content: { claim: { placement: 'fence', name: 'mermaid' }, text: 'flowchart TD\n  A --> B\n', complete: true } }),
     );
 
     render(<DiagramSurfaceApp client={host.client} />);
@@ -425,7 +426,7 @@ describe('DiagramSurfaceApp', () => {
 
   it('shows a short notice with the source area for an empty finished source in both languages', async () => {
     const host = createFakeHost(
-      makeState({ content: { text: '   ', complete: true }, locale: 'zh-CN' }),
+      makeState({ content: { claim: { placement: 'fence', name: 'mermaid' }, text: '   ', complete: true }, locale: 'zh-CN' }),
     );
 
     render(<DiagramSurfaceApp client={host.client} />);
@@ -434,7 +435,7 @@ describe('DiagramSurfaceApp', () => {
     expect(screen.getByRole('status').closest('figure')?.querySelector('.siu-mmd-src')?.textContent).toBe('   ');
 
     act(() => {
-      host.pushState({ locale: 'en-US', content: { text: '', complete: true } });
+      host.pushState({ locale: 'en-US', content: { claim: { placement: 'fence', name: 'mermaid' }, text: '', complete: true } });
     });
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('empty'));
     expect(screen.getByRole('status').closest('figure')?.querySelector('.siu-mmd-src')).toBeTruthy();
@@ -474,7 +475,7 @@ describe('DiagramSurfaceApp', () => {
 
     try {
       const host = createFakeHost(
-        makeState({ content: { text: 'flowchart TD\n  A --> B\n', complete: true } }),
+        makeState({ content: { claim: { placement: 'fence', name: 'mermaid' }, text: 'flowchart TD\n  A --> B\n', complete: true } }),
       );
       render(<DiagramSurfaceApp client={host.client} />);
 

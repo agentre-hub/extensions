@@ -396,8 +396,8 @@
       "id": "cards",
       "kind": "plugin",
       "name": "cards",
-      "display_name": "对话卡片",
-      "description": "在对话中将 <card> 标签渲染为交互式卡片，支持当场计算、表单填写、多图查看与答复定格",
+      "display_name": "卡片与流程图",
+      "description": "把 <card> 显示成可交互的卡片（当场计算、表单、图表、多图），把 mermaid 代码块画成流程图、时序图等图示",
       "version": "0.1.0",
       "publisher": "Agentre",
       "categories": [
@@ -406,7 +406,7 @@
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzdDM0FFRCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMi41IiAvPgogICAgPHBhdGggZD0iTTMgOWgxOCIgLz4KICAgIDxwYXRoIGQ9Ik03LjUgMTMuNWg0LjUiIC8+CiAgICA8cGF0aCBkPSJNNy41IDE2LjVoOSIgLz4KICAgIDxjaXJjbGUgY3g9IjE2LjUiIGN5PSIxMy41IiByPSIwLjgiIGZpbGw9IiNmZmYiIHN0cm9rZT0ibm9uZSIgLz4KICA8L2c+Cjwvc3ZnPgo=",
       "path": "cards",
       "manifest": {
-        "display_name": "对话卡片",
+        "display_name": "卡片与流程图",
         "publisher": "Agentre",
         "categories": [
           "collab"
@@ -419,62 +419,12 @@
           "api": 1,
           "entry": {
             "path": "ui/index.html",
-            "sha256": "2165c8bb9dafb5dcabb14398ae74c3af286e107276379d73b34c5caea52ea93e",
-            "size": 696730
+            "sha256": "4ef98aa5c2267d7d3704d0a6189a53527862f92a502ecb95df2ceb5ebcd054f5",
+            "size": 701024
           },
           "assets": [
             {
               "path": "ui/mermaid.min.js",
-              "sha256": "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820",
-              "size": 5757583
-            }
-          ],
-          "claims": [
-            {
-              "placement": "tag",
-              "name": "card"
-            }
-          ],
-          "actions": [
-            "draft",
-            "expand",
-            "message",
-            "open-link",
-            "remote-images"
-          ]
-        }
-      }
-    },
-    {
-      "id": "diagram",
-      "kind": "plugin",
-      "name": "diagram",
-      "display_name": "流程图",
-      "description": "在对话中将 mermaid 与 mmd 代码块渲染为流程图等图表，边写边画、点击放大并可查看复制源码",
-      "version": "0.1.0",
-      "publisher": "Agentre",
-      "categories": [
-        "collab"
-      ],
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzBFNzQ5MCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjciIGhlaWdodD0iNiIgcng9IjEuNSIgLz4KICAgIDxyZWN0IHg9IjE0IiB5PSIzIiB3aWR0aD0iNyIgaGVpZ2h0PSI2IiByeD0iMS41IiAvPgogICAgPHJlY3QgeD0iOC41IiB5PSIxNSIgd2lkdGg9IjciIGhlaWdodD0iNiIgcng9IjEuNSIgLz4KICAgIDxwYXRoIGQ9Ik0xMCA2aDQiIC8+CiAgICA8cGF0aCBkPSJNNi41IDl2M2g1djMiIC8+CiAgICA8cGF0aCBkPSJNMTcuNSA5djNoLTUiIC8+CiAgPC9nPgo8L3N2Zz4K",
-      "path": "diagram",
-      "manifest": {
-        "display_name": "流程图",
-        "publisher": "Agentre",
-        "categories": [
-          "collab"
-        ],
-        "placement": "session",
-        "ui": {
-          "api": 1,
-          "entry": {
-            "path": "ui/index.html",
-            "sha256": "2456a425990c0036e79838d3a28dac624401acdf89ff88a676f1e4da51b7f139",
-            "size": 422974
-          },
-          "assets": [
-            {
-              "path": "ui/mermaid.js",
               "sha256": "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820",
               "size": 5757583
             }
@@ -487,10 +437,18 @@
             {
               "placement": "fence",
               "name": "mmd"
+            },
+            {
+              "placement": "tag",
+              "name": "card"
             }
           ],
           "actions": [
-            "expand"
+            "draft",
+            "expand",
+            "message",
+            "open-link",
+            "remote-images"
           ]
         }
       }

@@ -14,7 +14,7 @@ const innerFrame = (page: any) =>
   page.frameLocator("iframe").frameLocator("#agentre-sandbox-inner");
 
 async function openHarness(page: any, query: string) {
-  await page.goto(`/?${query}`);
+  await page.goto(`/diagram.html?${query}`);
   await expect(page.getByTestId("host-ready")).toHaveText("ready");
   return innerFrame(page);
 }
@@ -189,7 +189,7 @@ test("nothing is requested from the network", async ({ page }) => {
   const requests = [];
   page.on("request", (request) => requests.push(request));
 
-  await page.goto("/?preset=flowchart&complete=true&theme=dark&locale=en-US");
+  await page.goto("/diagram.html?preset=flowchart&complete=true&theme=dark&locale=en-US");
   const origin = new URL(page.url()).origin;
   await expect(page.getByTestId("host-ready")).toHaveText("ready");
   const inner = innerFrame(page);
@@ -218,7 +218,7 @@ test("nothing is requested from the network", async ({ page }) => {
   expect(fromInsideFrames).toEqual([]);
 
   const runtimeRequests = requests
-    .filter((request) => request.url().includes("mermaid.js"))
+    .filter((request) => request.url().includes("mermaid.min.js"))
     .map((request) => ({ url: request.url(), mainFrame: request.frame() === page.mainFrame() }));
   for (const request of runtimeRequests) {
     expect(request.mainFrame).toBe(true);

@@ -12,7 +12,7 @@ interface RecordedCall {
 
 function makeState(overrides: Partial<SurfaceState> = {}): SurfaceState {
   return {
-    content: { text: '', complete: true },
+    content: { claim: { placement: 'tag', name: 'card' }, text: '', complete: true },
     theme: {
       colorScheme: 'light',
       tokens: {
@@ -131,7 +131,7 @@ describe('CardSurfaceApp', () => {
   it('渲染卡片、支持流式更新，写到一半时不误报无法识别', async () => {
     const partial = '<card title="估算"><stat label="总量" value="10" />';
     const full = '<card title="估算"><stat label="总量" value="10" /><button primary submit action="ok">确认</button></card>';
-    const host = createFakeHost(makeState({ content: { text: partial, complete: false } }));
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: partial, complete: false } }));
 
     render(<CardSurfaceApp client={host.client} />);
 
@@ -139,7 +139,7 @@ describe('CardSurfaceApp', () => {
     expect(host.calls.some((c) => c.method === 'surface/unrecognized')).toBe(false);
 
     act(() => {
-      host.pushState({ content: { text: full, complete: true } });
+      host.pushState({ content: { claim: { placement: 'tag', name: 'card' }, text: full, complete: true } });
     });
 
     await waitFor(() => {
@@ -148,14 +148,14 @@ describe('CardSurfaceApp', () => {
   });
 
   it('内容无法解析为卡片时发送 surface/unrecognized，流式未结束时不误报', async () => {
-    const host = createFakeHost(makeState({ content: { text: 'plain text only', complete: false } }));
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: 'plain text only', complete: false } }));
     render(<CardSurfaceApp client={host.client} />);
 
     await waitFor(() => expect(host.calls.some((c) => c.method === 'surface/ready')).toBe(true));
     expect(host.calls.some((c) => c.method === 'surface/unrecognized')).toBe(false);
 
     act(() => {
-      host.pushState({ content: { text: 'plain text only', complete: true } });
+      host.pushState({ content: { claim: { placement: 'tag', name: 'card' }, text: 'plain text only', complete: true } });
     });
 
     await waitFor(() => expect(host.calls.some((c) => c.method === 'surface/unrecognized')).toBe(true));
@@ -165,7 +165,7 @@ describe('CardSurfaceApp', () => {
     const card = '<card title="Settings"><input name="note" label="Note" required /><button primary submit action="save">Save</button></card>';
     const host = createFakeHost(
       makeState({
-        content: { text: card, complete: true },
+        content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true },
         locale: 'en-US',
         layout: { displayMode: 'inline', width: 360 },
         theme: { colorScheme: 'dark', tokens: { primary: '#58a6ff', foreground: '#f0f6fc' } },
@@ -207,7 +207,7 @@ describe('CardSurfaceApp', () => {
 </card>`;
 
     const host = createFakeHost(
-      makeState({ content: { text: card, complete: true } }),
+      makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }),
       { draft: { qty: 40 } },
     );
 
@@ -253,7 +253,7 @@ describe('CardSurfaceApp', () => {
     const card = `<card title="导出格式">
 <choice name="fmt" options="摘要|完整 CSV|大纲" />
 </card>`;
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }), {
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }), {
       async onSend(req) {
         host.pushState({ reply: { values: req.values } });
       },
@@ -295,7 +295,7 @@ describe('CardSurfaceApp', () => {
 <input name="note" label="说明" />
 <button primary submit>发送</button>
 </card>`;
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }), {
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }), {
       async onSend(req) {
         host.pushState({ reply: { values: req.values } });
       },
@@ -336,7 +336,7 @@ describe('CardSurfaceApp', () => {
 </card>`;
     const host = createFakeHost(
       makeState({
-        content: { text: card, complete: true },
+        content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true },
         reply: { values: { action: {}, values: { note: '上次发出的说明' } } },
       }),
     );
@@ -374,7 +374,7 @@ describe('CardSurfaceApp', () => {
 </card>`;
 
     let shouldFail = true;
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }), {
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }), {
       async onSend(req) {
         if (shouldFail) {
           throw new SurfaceProtocolError('send_failed', 'network down');
@@ -420,7 +420,7 @@ describe('CardSurfaceApp', () => {
 <input name="body" label="正文" type="multiline" />
 <button primary submit action="send">提交</button>
 </card>`;
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }));
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }));
     render(<CardSurfaceApp client={host.client} />);
     await waitFor(() => expect(screen.getByRole('textbox')).toBeTruthy());
 
@@ -441,7 +441,7 @@ describe('CardSurfaceApp', () => {
 </card>`;
     const host = createFakeHost(
       makeState({
-        content: { text: card, complete: true },
+        content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true },
         interaction: { canSend: false, reason: '设备当前离线，无法发送消息' },
       }),
     );
@@ -464,7 +464,7 @@ describe('CardSurfaceApp', () => {
 查看 [参考手册](https://example.com/guide) 了解更多。
 <button ghost url="https://example.com/docs">打开官网</button>
 </card>`;
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }));
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }));
 
     render(<CardSurfaceApp client={host.client} />);
     await waitFor(() => expect(screen.getByRole('button', { name: '打开官网' })).toBeTruthy());
@@ -484,7 +484,7 @@ describe('CardSurfaceApp', () => {
 ![山峰](https://example.com/a.jpg)
 ![湖泊](https://example.com/b.jpg)
 </card>`;
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }));
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }));
 
     const { container } = render(<CardSurfaceApp client={host.client} />);
     await waitFor(() => expect(screen.getByText('图集')).toBeTruthy());
@@ -536,7 +536,7 @@ describe('CardSurfaceApp', () => {
 
     try {
       const brokenCard = '<card title="未写完"><input name="a" label="字段"';
-      const host = createFakeHost(makeState({ content: { text: brokenCard, complete: true } }));
+      const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: brokenCard, complete: true } }));
       const { container } = render(<CardSurfaceApp client={host.client} />);
 
       await waitFor(() => expect(screen.getByText('未写完')).toBeTruthy());
@@ -555,7 +555,7 @@ const x = 1 + 2;
 \`\`\`
 <stat label="耗时" value="12" unit="ms" />
 </card>`;
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }));
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }));
 
     render(<CardSurfaceApp client={host.client} />);
     await waitFor(() => expect(screen.getByText('普通代码卡片')).toBeTruthy());
@@ -583,7 +583,7 @@ flowchart TD
       rejectAsset = reject;
     });
 
-    const host = createFakeHost(makeState({ content: { text: card, complete: true } }), {
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: card, complete: true } }), {
       onLoadAsset: () => assetPromise,
     });
 
@@ -619,7 +619,7 @@ flowchart TD
   it('坏卡（无任何可用控件时）点击「让 agent 重画」经普通发送路径发一条自然语言消息，原内容保留且定格后隐藏按钮', async () => {
     const brokenDisplayCard = '<card title="月度对账"><stat label="支出" value="100"';
     const host = createFakeHost(
-      makeState({ content: { text: brokenDisplayCard, complete: true }, locale: 'zh-CN' }),
+      makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: brokenDisplayCard, complete: true }, locale: 'zh-CN' }),
       {
         async onSend(req) {
           host.pushState({ reply: { values: req.values } });
@@ -655,7 +655,7 @@ flowchart TD
     const untitledBroken = '<card><stat label="A" value="1"';
     const host = createFakeHost(
       makeState({
-        content: { text: untitledBroken, complete: false },
+        content: { claim: { placement: 'tag', name: 'card' }, text: untitledBroken, complete: false },
         locale: 'en-US',
         interaction: { canSend: true },
       }),
@@ -667,7 +667,7 @@ flowchart TD
     // 2. 完成后但 canSend=false 不显示按钮
     act(() => {
       host.pushState({
-        content: { text: untitledBroken, complete: true },
+        content: { claim: { placement: 'tag', name: 'card' }, text: untitledBroken, complete: true },
         interaction: { canSend: false, reason: 'Offline' },
       });
     });
@@ -678,7 +678,7 @@ flowchart TD
     let failOnce = true;
     const host2 = createFakeHost(
       makeState({
-        content: { text: untitledBroken, complete: true },
+        content: { claim: { placement: 'tag', name: 'card' }, text: untitledBroken, complete: true },
         locale: 'en-US',
       }),
       {
@@ -710,7 +710,7 @@ flowchart TD
     const brokenInteractionCard =
       '<card title="坏交互"><slider name="s" min="10" max="5" /><button primary submit>提交</button></card>';
     const degradedHost = createFakeHost(
-      makeState({ content: { text: brokenInteractionCard, complete: true }, locale: 'zh-CN' }),
+      makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: brokenInteractionCard, complete: true }, locale: 'zh-CN' }),
     );
     render(<CardSurfaceApp client={degradedHost.client} />);
     await waitFor(() => expect(screen.getByRole('button', { name: '让 agent 重画' })).toBeTruthy());
@@ -718,7 +718,7 @@ flowchart TD
     cleanup();
     const repliedHost = createFakeHost(
       makeState({
-        content: { text: brokenInteractionCard, complete: true },
+        content: { claim: { placement: 'tag', name: 'card' }, text: brokenInteractionCard, complete: true },
         locale: 'zh-CN',
         reply: { values: { action: { kind: 'redraw' } } },
       }),
@@ -731,7 +731,7 @@ flowchart TD
     cleanup();
     const goodHost = createFakeHost(
       makeState({
-        content: { text: '<card title="正常"><stat label="值" value="1" /></card>', complete: true },
+        content: { claim: { placement: 'tag', name: 'card' }, text: '<card title="正常"><stat label="值" value="1" /></card>', complete: true },
       }),
     );
     render(<CardSurfaceApp client={goodHost.client} />);

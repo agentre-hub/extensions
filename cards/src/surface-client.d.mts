@@ -4,7 +4,12 @@ export type SurfaceColorScheme = 'light' | 'dark';
 export type SurfaceValues = Record<string, unknown>;
 
 export interface SurfaceState {
-  content: { text: string; complete: boolean };
+  content: {
+    /** 清单 `claims` 里接管了这段内容的那一项。 */
+    claim: { placement: string; name: string };
+    text: string;
+    complete: boolean;
+  };
   theme: { colorScheme: SurfaceColorScheme; tokens: Record<string, string> };
   locale: string;
   layout: {

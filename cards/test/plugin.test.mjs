@@ -15,10 +15,10 @@ test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能�
   assert.equal(plugin.name, 'cards');
   assert.equal(plugin.version, '0.1.0');
   const ext = plugin.extensions['com.agentrehub'];
-  assert.equal(ext.displayName, '对话卡片');
+  assert.equal(ext.displayName, '卡片与流程图');
   assert.equal(ext.icon, './icon.svg');
   assert.equal(ext.publisher, 'Agentre');
-  assert.equal(fs.existsSync(path.join(CARDS_DIR, 'mcp.json')), false, '对话卡片不应包含 MCP 服务');
+  assert.equal(fs.existsSync(path.join(CARDS_DIR, 'mcp.json')), false, '卡片与流程图不应包含 MCP 服务');
 
   const skillNames = await scanSkillNames(CARDS_DIR);
   assert.deepEqual(skillNames, ['cards']);
@@ -35,9 +35,13 @@ test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能�
     ui.assets[0].size > 1024 * 1024 && ui.assets[0].size <= MAX_UI_ASSET_BYTES,
     `ui/mermaid.min.js 体积 ${ui.assets[0].size} 须在 1 MiB..10 MiB 内`,
   );
-  assert.deepEqual(ui.claims, [{ placement: 'tag', name: 'card' }]);
+  assert.deepEqual(ui.claims, [
+    { placement: 'fence', name: 'mermaid' },
+    { placement: 'fence', name: 'mmd' },
+    { placement: 'tag', name: 'card' },
+  ]);
   assert.deepEqual(ui.actions, ['draft', 'expand', 'message', 'open-link', 'remote-images']);
-  assert.equal(ui.domains, undefined, '对话卡片不声明外链域名');
+  assert.equal(ui.domains, undefined, '卡片与流程图不声明外链域名');
 
   const icon = fs.readFileSync(path.join(CARDS_DIR, 'icon.svg'), 'utf8');
   assert.match(icon, /viewBox="0 0 24 24"/);

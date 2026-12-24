@@ -107,10 +107,11 @@ function CardsHarness() {
       <div data-testid="surface-container">
       <SurfaceFrame
         html={cardPluginHtml}
-        title="对话卡片"
+        title="卡片与流程图"
         actions={cardManifest.extensions["com.agentrehub"].ui.actions}
         assets={["ui/mermaid.min.js"]}
         loadAsset={loadAsset}
+        claim={{ placement: "tag", name: "card" }}
         content={pickScenarioContent(scenario)}
         complete
         canSend={canSendParam}

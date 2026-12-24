@@ -1,5 +1,5 @@
 // 界面插件浏览器测试的共用入口，由各插件目录下的 pnpm run test:e2e 启动：
-// 用 agentre 检出里的 Vite 起测试页，再用其中的 Playwright 运行该插件的 test/e2e/<插件名>.spec.tsx。
+// 用 agentre 检出里的 Vite 起测试页，再用其中的 Playwright 运行该插件的 test/e2e/*.spec.tsx。
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';

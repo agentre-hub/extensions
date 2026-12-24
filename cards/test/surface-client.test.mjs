@@ -100,6 +100,14 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
   assert.equal(client.getState().theme.colorScheme, 'dark');
   assert.equal(client.getState().locale, 'zh-CN');
 
+  // 再次握手不重复请求，草稿照旧，状态是此刻最新的
+  const sentBefore = env.sentToHost.length;
+  const againPromise = client.ready();
+  assert.equal(env.sentToHost.length, sentBefore);
+  const again = await againPromise;
+  assert.deepEqual(again.draft, { qty: 3 });
+  assert.equal(again.state.content.complete, true);
+
   // 请求成功（surface/send）
   const sendPromise = client.send({ text: '确认', values: { qty: 3 } });
   const sendMsg = env.sentToHost.at(-1);

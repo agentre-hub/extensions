@@ -21,6 +21,18 @@ export interface SurfacePluginMessages {
   imageViewerLabel: string;
 }
 
+export interface DiagramMessages {
+  emptySource: string;
+}
+
+export function getDiagramMessages(locale: string | undefined): DiagramMessages {
+  return {
+    emptySource: isChineseLocale(locale)
+      ? '无法绘制流程图：源码为空。'
+      : 'Unable to draw the diagram: the source is empty.',
+  };
+}
+
 export function getSurfaceMessages(locale: string | undefined): SurfacePluginMessages {
   if (isChineseLocale(locale)) {
     return {

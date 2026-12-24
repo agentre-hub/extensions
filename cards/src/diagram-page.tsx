@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { MermaidDiagram } from 'simple-intelligent-ui/mermaid';
 
+import { MERMAID_ASSET_PATH } from './card-state';
 import { getDiagramMessages } from './messages';
 import {
   applyHostTheme,
@@ -17,15 +18,14 @@ import {
   isChineseLocale,
   prefersReducedMotion,
   subscribeReducedMotion,
-} from '../../cards/src/surface-host';
+} from './surface-host';
 import {
   observeContentHeight,
   type ContentHeightHandle,
   type SurfaceClient,
   type SurfaceState,
-} from '../../cards/src/surface-client.mjs';
+} from './surface-client.mjs';
 
-export const MERMAID_RUNTIME_ASSET = 'ui/mermaid.js';
 const INTERACTIVE_ENTRY_SELECTOR = '.siu-mmd-entry.is-interactive';
 const VIEWER_SELECTOR = '.siu-mmd-viewer';
 
@@ -44,7 +44,7 @@ export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
   const viewerWasOpenRef = useRef(false);
 
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
-  const loadMermaid = useMemo(() => createMermaidAssetLoader(client, MERMAID_RUNTIME_ASSET), [client]);
+  const loadMermaid = useMemo(() => createMermaidAssetLoader(client, MERMAID_ASSET_PATH), [client]);
 
   useEffect(() => {
     let active = true;

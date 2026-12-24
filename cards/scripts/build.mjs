@@ -1,4 +1,4 @@
-// 使用 esbuild 将「对话卡片」界面插件打包为可逐字节复现的单文件 ui/index.html（≤ 1 MiB）、
+// 使用 esbuild 将「卡片与流程图」界面插件打包为可逐字节复现的单文件 ui/index.html（≤ 1 MiB）、
 // 附带 Mermaid 运行时 ui/mermaid.min.js（≤ 10 MiB）、技能文件 skills/cards/SKILL.md，
 // 并生成捆绑依赖的 THIRD_PARTY_LICENSES.txt。
 
@@ -114,7 +114,7 @@ export async function buildCardsUI({
   skillReferenceFile = DEFAULT_SKILL_REFERENCE_FILE,
   licenseFile = DEFAULT_LICENSE_FILE,
 } = {}) {
-  const page = await buildSingleFilePage({ esbuild, pluginDir: CARDS_DIR, title: '对话卡片' });
+  const page = await buildSingleFilePage({ esbuild, pluginDir: CARDS_DIR, title: '卡片与流程图' });
   const mermaid = await readBundledMermaid(CARDS_DIR);
   const { skillMarkdown, referenceMarkdown } = await buildSkillFiles();
 

@@ -1,5 +1,5 @@
 // 界面插件页面与宿主之间的 JSON-RPC 2.0 协议客户端（版本 1）。
-// 零外部依赖，供「对话卡片」与后续「流程图」等界面插件在构建时共用。
+// 零外部依赖。
 
 export const SURFACE_PROTOCOL_VERSION = 1;
 
@@ -67,6 +67,8 @@ export function createSurfaceClient(options = {}) {
     });
   }
 
+  let handshake = null;
+
   function notify(method, params = {}) {
     post({ jsonrpc: '2.0', method, params });
   }
@@ -107,14 +109,18 @@ export function createSurfaceClient(options = {}) {
   listenWindow?.addEventListener('message', handleMessage);
 
   return {
+    // 只握手一次；之后再调用得到同一份结果，其中的状态是此刻最新的。
     async ready() {
-      const result = await request('surface/ready', {
+      handshake ??= request('surface/ready', {
         protocolVersion: SURFACE_PROTOCOL_VERSION,
+      }).then((result) => {
+        if (isRecord(result) && isRecord(result.state)) {
+          currentState = result.state;
+        }
+        return result;
       });
-      if (isRecord(result) && isRecord(result.state)) {
-        currentState = result.state;
-      }
-      return result;
+      const result = await handshake;
+      return isRecord(result) ? { ...result, state: currentState } : result;
     },
 
     getState() {

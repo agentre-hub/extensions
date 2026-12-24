@@ -83,7 +83,7 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    entries: [path.join(harnessRoot, 'index.html')],
+    entries: [path.join(harnessRoot, '*.html')],
   },
   cacheDir: path.join(pluginDir, 'node_modules/.vite-ui-e2e'),
 });

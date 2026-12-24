@@ -1,5 +1,0 @@
-/* 路径由 scripts/e2e-vite.config.mjs 按 AGENTRE_REPO 在内存中替换为真实相对路径，供 Tailwind 扫描 SurfaceFrame 与 Button。 */
-@import "__AGENTRE_TAILWIND__" source(none);
-@import "__AGENTRE_TOKENS__";
-@source "__AGENTRE_SURFACE_FRAME__";
-@source "__AGENTRE_UI_BUTTON__";

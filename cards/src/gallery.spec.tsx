@@ -20,7 +20,7 @@ function createSilentHost(text: string, locale: string) {
   let unrecognized = false;
 
   const state: SurfaceState = {
-    content: { text, complete: true },
+    content: { claim: { placement: 'tag', name: 'card' }, text, complete: true },
     theme: { colorScheme: 'light', tokens: {} },
     locale,
     layout: { displayMode: 'inline', width: 540 },

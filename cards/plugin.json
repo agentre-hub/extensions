@@ -2,21 +2,23 @@
   "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
   "name": "cards",
   "version": "0.1.0",
-  "description": "在对话中将 <card> 标签渲染为交互式卡片，支持当场计算、表单填写、多图查看与答复定格",
+  "description": "把 <card> 显示成可交互的卡片（当场计算、表单、图表、多图），把 mermaid 代码块画成流程图、时序图等图示",
   "author": {
     "name": "Agentre"
   },
   "license": "Apache-2.0",
   "keywords": [
     "cards",
-    "ui",
-    "interactive",
+    "diagram",
+    "flowchart",
+    "mermaid",
     "form",
-    "chart"
+    "chart",
+    "ui"
   ],
   "extensions": {
     "com.agentrehub": {
-      "displayName": "对话卡片",
+      "displayName": "卡片与流程图",
       "icon": "./icon.svg",
       "publisher": "Agentre",
       "categories": [
@@ -32,6 +34,14 @@
           {
             "placement": "tag",
             "name": "card"
+          },
+          {
+            "placement": "fence",
+            "name": "mermaid"
+          },
+          {
+            "placement": "fence",
+            "name": "mmd"
           }
         ],
         "actions": [

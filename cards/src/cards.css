@@ -1,4 +1,4 @@
-/* 对话卡片界面插件样式：将宿主注入的 13 个安全令牌映射到 simple-intelligent-ui 的 --siu-* 变量。 */
+/* 卡片与流程图共用的样式：将宿主注入的 13 个安全令牌映射到 simple-intelligent-ui 的 --siu-* 变量。 */
 
 html,
 body {

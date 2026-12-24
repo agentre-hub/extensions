@@ -21,7 +21,7 @@ if (!pluginDir || !baseURL || !outputDir) {
 
 export default defineConfig({
   testDir: path.join(pluginDir, 'test/e2e'),
-  testMatch: [`${path.basename(pluginDir)}.spec.tsx`],
+  testMatch: ['*.spec.tsx'],
   timeout: 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

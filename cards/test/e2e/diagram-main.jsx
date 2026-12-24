@@ -9,8 +9,8 @@ import {
 } from "@agentre-hub/agentre-ui/i18n";
 import { SurfaceFrame } from "@agentre-surface-frame";
 import diagramPluginHtml from "../../ui/index.html?raw";
-import mermaidRuntime from "../../ui/mermaid.js?raw";
-import "./diagram-harness.css";
+import mermaidRuntime from "../../ui/mermaid.min.js?raw";
+import "./cards-harness.css";
 
 const PRESETS = {
   flowchart: "flowchart TD\n  A[开始] --> B{检查}\n  B -->|通过| C[发布]\n  B -->|退回| D[修改]\n",
@@ -88,15 +88,16 @@ function DiagramHarness() {
       <div data-testid="surface-container">
         <SurfaceFrame
           html={diagramPluginHtml}
-          title="流程图"
+          title="卡片与流程图"
           actions={["expand"]}
-          assets={["ui/mermaid.js"]}
+          assets={["ui/mermaid.min.js"]}
+          claim={{ placement: "fence", name: "mermaid" }}
           content={content}
           complete={complete}
           canSend={false}
           labels={{ collapse: "收起", sent: "已发送", sendFailed: "发送失败" }}
           loadAsset={async (assetPath) => {
-            if (assetPath !== "ui/mermaid.js") throw new Error("unknown asset");
+            if (assetPath !== "ui/mermaid.min.js") throw new Error("unknown asset");
             return runtimeBytes.slice().buffer;
           }}
           onReady={() => setReady(true)}
