@@ -147,6 +147,25 @@ describe('CardSurfaceApp', () => {
     });
   });
 
+  it.each([
+    [
+      '提示块里还带着折叠内容',
+      '<card title="上线结论"><callout tone="warning">先别放量<details summary="原因"><stat label="错误率" value="3" unit="%" /></details></callout><stat label="已放量" value="10" unit="%" /></card>',
+      '已放量',
+    ],
+    [
+      '算式与函数同名',
+      '<card title="平均耗时"><slider name="a" label="甲" min="0" max="10" default="4" /><calc name="avg" value="{avg(a, 8)}" /><stat label="平均" value="{avg}" /></card>',
+      '平均',
+    ],
+  ])('%s时整张卡片照常显示', async (_, text, shown) => {
+    const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text, complete: true } }));
+    render(<CardSurfaceApp client={host.client} />);
+    await waitFor(() => expect(screen.getAllByText(shown).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/没有写完整/)).toBeNull();
+    expect(host.calls.some((c) => c.method === 'surface/unrecognized')).toBe(false);
+  });
+
   it('内容无法解析为卡片时发送 surface/unrecognized，流式未结束时不误报', async () => {
     const host = createFakeHost(makeState({ content: { claim: { placement: 'tag', name: 'card' }, text: 'plain text only', complete: false } }));
     render(<CardSurfaceApp client={host.client} />);

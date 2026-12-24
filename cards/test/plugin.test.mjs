@@ -59,7 +59,7 @@ test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能�
   assert.equal(html.includes('mermaidAPI'), false, 'ui/index.html 不得包含 Mermaid 引擎代码');
 
   const licenses = fs.readFileSync(path.join(CARDS_DIR, 'THIRD_PARTY_LICENSES.txt'), 'utf8');
-  assert.ok(licenses.includes('simple-intelligent-ui@0.6.0'), '许可证清单必须包含 simple-intelligent-ui@0.6.0');
+  assert.ok(licenses.includes('simple-intelligent-ui@0.6.1'), '许可证清单必须包含 simple-intelligent-ui@0.6.1');
   assert.ok(licenses.includes('mermaid@12.4.1'), '许可证清单必须包含 mermaid@12.4.1');
   assert.ok(licenses.includes('react@'), '许可证清单必须包含 react');
   assert.ok(licenses.includes('react-dom@'), '许可证清单必须包含 react-dom');

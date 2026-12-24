@@ -108,7 +108,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-simple-intelligent-ui@0.6.0
+simple-intelligent-ui@0.6.1
 License: MIT
 ------------------------------------------------------------------------
 MIT License

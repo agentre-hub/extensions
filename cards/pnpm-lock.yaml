@@ -192,8 +192,8 @@ importers:
         specifier: 19.2.6
         version: 19.2.6(react@19.2.6)
       simple-intelligent-ui:
-        specifier: 0.6.0
-        version: 0.6.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+        specifier: 0.6.1
+        version: 0.6.1(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
     devDependencies:
       '@testing-library/react':
         specifier: 16.3.2
@@ -794,8 +794,8 @@ packages:
   siginfo@2.0.0:
     resolution: {integrity: sha512-ybx0WO1/8bSBLEWXZvEd7gMW3Sn3JFlW3TvX1nREbDLRNQNaeNN8WK0meBwPdAaOI7TtRRRJn/Es1zhrrCHu7g==}
 
-  simple-intelligent-ui@0.6.0:
-    resolution: {integrity: sha512-V/KCdYTKsQUeSlN0cIMVVHoEBgeV2hWMwK6PIB4gYuzgOn2kXLQkqL7EKBOBGX96rHBL7nWtBwGnGamwagiglg==}
+  simple-intelligent-ui@0.6.1:
+    resolution: {integrity: sha512-xI+whgYA82VgbP/LmSdC+IBSilRZZ4LlVgiAjXGsymQ17Imy031YFUsSv9MECvpnsK6FHXiSPCiB6FCPIWzrQQ==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -1381,7 +1381,7 @@ snapshots:
 
   siginfo@2.0.0: {}
 
-  simple-intelligent-ui@0.6.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6):
+  simple-intelligent-ui@0.6.1(react-dom@19.2.6(react@19.2.6))(react@19.2.6):
     optionalDependencies:
       react: 19.2.6
       react-dom: 19.2.6(react@19.2.6)
