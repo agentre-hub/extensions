@@ -21,6 +21,8 @@ const ALLOWED_CALLBACKS = new Set(['reply', 'approve', 'create']);
 const ALLOWED_CONFIG_TYPES = new Set(['string', 'number', 'boolean', 'select']);
 const ALLOWED_SERVER_TYPES = new Set(['stdio', 'http']);
 const ALLOWED_APP_KINDS = new Set(['program', 'web']);
+const APP_PANEL_SLOTS = new Set(['rightTop', 'rightBottom', 'bottomLeft', 'bottomRight']);
+const APP_PANEL_PERMISSIONS = new Set(['clipboard-read', 'clipboard-write', 'fullscreen']);
 const ALLOWED_VARS = new Set(['PLUGIN_ROOT', 'PLUGIN_DATA']);
 
 const RESERVED_CONFIG_KEYS = new Set([
@@ -356,6 +358,34 @@ async function checkPluginDir(rootDir, ie, errors) {
   await checkBuildOutputs(dir, label, rootFiles, errors);
 }
 
+// 任何一项不合契约，Agentre 都会拒收整份应用清单。值为 null 等于没写。
+function checkAppPanel(doc, label, errors) {
+  if (typeof (doc.shareable ?? true) !== 'boolean') {
+    errors.push(`${label}.shareable: 必须为 true 或 false`);
+  }
+  const panel = doc.panel ?? {};
+  if (typeof panel !== 'object' || Array.isArray(panel)) {
+    errors.push(`${label}.panel: 必须为对象`);
+    return;
+  }
+  if (!APP_PANEL_SLOTS.has(panel.defaultSlot ?? 'rightTop')) {
+    errors.push(`${label}.panel.defaultSlot: 不支持的位置 (${panel.defaultSlot})`);
+  }
+  if (typeof (panel.follow ?? true) !== 'boolean') {
+    errors.push(`${label}.panel.follow: 必须为 true 或 false`);
+  }
+  const permissions = panel.permissions ?? [];
+  if (!Array.isArray(permissions)) {
+    errors.push(`${label}.panel.permissions: 必须为数组`);
+    return;
+  }
+  for (const p of permissions) {
+    if (!APP_PANEL_PERMISSIONS.has(p)) {
+      errors.push(`${label}.panel.permissions: 不支持的权限 (${p})`);
+    }
+  }
+}
+
 async function checkAppDir(rootDir, ie, errors) {
   const dir = path.join(rootDir, ie.path);
   const label = `apps/${ie.id}`;
@@ -406,6 +436,7 @@ async function checkAppDir(rootDir, ie, errors) {
 
   await checkIcon(dir, doc.icon, `${label}/app.json`, errors);
   checkConfig(doc.config, `${label}/app.json`, errors);
+  checkAppPanel(doc, `${label}/app.json`, errors);
 }
 
 function checkIndexSection(sectionName, list, errors) {

@@ -10,6 +10,7 @@
     { "id": "cards", "path": "cards" }
   ],
   "apps": [
-    { "id": "status-panel", "path": "status-panel" }
+    { "id": "status-panel", "path": "status-panel" },
+    { "id": "remote-desktop", "path": "remote-desktop" }
   ]
 }

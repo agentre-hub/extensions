@@ -488,6 +488,46 @@
       ],
       "uses_agents": true,
       "visitor_aware": true
+    },
+    {
+      "id": "remote-desktop",
+      "kind": "app",
+      "name": "远程桌面",
+      "description": "在对话旁边查看并操作一台 VNC 桌面。View and control a VNC desktop next to the conversation.",
+      "version": "0.1.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzBGNzY2RSIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMi41IiB5PSIzLjUiIHdpZHRoPSIxOSIgaGVpZ2h0PSIxMyIgcng9IjIuNSIgLz4KICAgIDxwYXRoIGQ9Ik04LjUgMjAuNWg3TTEyIDE2LjV2NCIgLz4KICAgIDxwYXRoIGQ9Ik0xMCA3bDUgMi42LTIuMi43LS45IDIuMnoiIGZpbGw9IiNmZmYiIHN0cm9rZS13aWR0aD0iMSIgLz4KICA8L2c+Cjwvc3ZnPgo=",
+      "path": "remote-desktop",
+      "app_kind": "program",
+      "run": [
+        "node",
+        "server.mjs"
+      ],
+      "entry": "/",
+      "config": [
+        {
+          "key": "VNC_HOST",
+          "title": "地址（Host）",
+          "description": "VNC 服务器的主机名或 IP，从运行本应用的设备访问。Host name or IP of the VNC server, as seen from the device running this app.",
+          "type": "string",
+          "required": true,
+          "default": "127.0.0.1"
+        },
+        {
+          "key": "VNC_PORT",
+          "title": "端口（Port）",
+          "description": "通常是 5900 加显示编号，例如 :1 是 5901。Usually 5900 plus the display number, e.g. 5901 for :1.",
+          "type": "number",
+          "required": true,
+          "default": "5900"
+        },
+        {
+          "key": "VNC_PASSWORD",
+          "title": "密码（Password）",
+          "description": "只保存在这台设备上；没有密码就留空。VNC 只用前 8 个字符。Stored only on this device; leave empty if none. VNC uses the first 8 characters.",
+          "type": "string",
+          "secret": true
+        }
+      ]
     }
   ]
 }
