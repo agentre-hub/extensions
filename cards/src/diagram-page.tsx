@@ -1,0 +1,217 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
+import { MermaidDiagram } from 'simple-intelligent-ui/mermaid';
+
+import { MERMAID_ASSET_PATH } from './card-state';
+import { getDiagramMessages } from './messages';
+import {
+  applyHostTheme,
+  createMermaidAssetLoader,
+  isChineseLocale,
+  prefersReducedMotion,
+  subscribeReducedMotion,
+} from './surface-host';
+import {
+  observeContentHeight,
+  type ContentHeightHandle,
+  type SurfaceClient,
+  type SurfaceState,
+} from './surface-client.mjs';
+
+const INTERACTIVE_ENTRY_SELECTOR = '.siu-mmd-entry.is-interactive';
+const VIEWER_SELECTOR = '.siu-mmd-viewer';
+
+export interface DiagramSurfaceAppProps {
+  client: SurfaceClient;
+}
+
+export function DiagramSurfaceApp({ client }: DiagramSurfaceAppProps) {
+  const [surfaceState, setSurfaceState] = useState<SurfaceState | null>(null);
+
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const heightHandleRef = useRef<ContentHeightHandle | null>(null);
+  const wasExpandedRef = useRef(false);
+  const isExpandedRef = useRef(false);
+  const requestedExpandRef = useRef(false);
+  const viewerWasOpenRef = useRef(false);
+
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
+  const loadMermaid = useMemo(() => createMermaidAssetLoader(client, MERMAID_ASSET_PATH), [client]);
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = client.onState((nextState) => {
+      if (!active) return;
+      setSurfaceState(nextState);
+    });
+
+    void client.ready().then(
+      (result) => {
+        if (!active) return;
+        setSurfaceState(result.state);
+      },
+      (error) => {
+        if (!active) return;
+        client.reportError(error instanceof Error ? error.message : String(error), 'init');
+      },
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [client]);
+
+  useEffect(() => {
+    if (!surfaceState) return;
+    applyHostTheme(surfaceState.theme, surfaceState.locale);
+  }, [surfaceState?.theme, surfaceState?.locale]);
+
+  const displayMode = surfaceState?.layout.displayMode ?? 'inline';
+  const expandedHeight = surfaceState?.layout.height;
+  isExpandedRef.current = displayMode === 'fullscreen';
+
+  useEffect(() => {
+    if (displayMode === 'fullscreen') {
+      wasExpandedRef.current = true;
+      if (expandedHeight && expandedHeight > 0) {
+        client.reportSize(expandedHeight);
+      }
+      return;
+    }
+    if (wasExpandedRef.current) {
+      wasExpandedRef.current = false;
+      requestedExpandRef.current = false;
+      heightHandleRef.current?.reset();
+      const viewer = document.querySelector(VIEWER_SELECTOR);
+      if (viewer) {
+        viewer.querySelector<HTMLButtonElement>('.siu-mmd-vbtn-close')?.click();
+      }
+    }
+  }, [client, displayMode, expandedHeight]);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || !surfaceState) return;
+    const handle = observeContentHeight(el, client, {
+      isPaused: () => isExpandedRef.current,
+    });
+    heightHandleRef.current = handle;
+    return () => {
+      handle.disconnect();
+      if (heightHandleRef.current === handle) {
+        heightHandleRef.current = null;
+      }
+    };
+  }, [client, Boolean(surfaceState)]);
+
+  useEffect(() => {
+    if (!surfaceState || typeof MutationObserver === 'undefined') return;
+    const syncViewer = () => {
+      const open = Boolean(document.querySelector(VIEWER_SELECTOR));
+      if (open) {
+        viewerWasOpenRef.current = true;
+        return;
+      }
+      if (viewerWasOpenRef.current) {
+        viewerWasOpenRef.current = false;
+        if (requestedExpandRef.current || isExpandedRef.current) {
+          requestedExpandRef.current = false;
+          void client.requestDisplayMode('inline').catch(() => {});
+        }
+      }
+    };
+    syncViewer();
+    const observer = new MutationObserver(syncViewer);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [client, Boolean(surfaceState)]);
+
+  const requestExpand = useCallback(() => {
+    if (surfaceState?.layout.displayMode === 'fullscreen') return;
+    requestedExpandRef.current = true;
+    void client.requestDisplayMode('fullscreen').catch(() => {
+      requestedExpandRef.current = false;
+    });
+  }, [client, surfaceState?.layout.displayMode]);
+
+  const handleClickCapture = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(INTERACTIVE_ENTRY_SELECTOR)) return;
+      if (target.closest('a')) return;
+      requestExpand();
+    },
+    [requestExpand],
+  );
+
+  const handleKeyDownCapture = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(INTERACTIVE_ENTRY_SELECTOR)) return;
+      requestExpand();
+    },
+    [requestExpand],
+  );
+
+  if (!surfaceState) {
+    return null;
+  }
+
+  const source = surfaceState.content.text;
+  const complete = surfaceState.content.complete;
+  const dark = surfaceState.theme.colorScheme === 'dark';
+  const lang = isChineseLocale(surfaceState.locale) ? 'zh' : 'en';
+  const messages = getDiagramMessages(surfaceState.locale);
+  const emptySource = complete && !source.trim();
+  const rootStyle =
+    displayMode === 'fullscreen' && expandedHeight && expandedHeight > 0
+      ? { minHeight: `${expandedHeight}px` }
+      : undefined;
+
+  return (
+    <div
+      ref={contentRef}
+      className="agentre-diagram-root"
+      data-reduced-motion={reducedMotion ? 'true' : undefined}
+      data-expanded={displayMode === 'fullscreen' ? 'true' : undefined}
+      style={rootStyle}
+      onClickCapture={handleClickCapture}
+      onKeyDownCapture={handleKeyDownCapture}
+    >
+      {emptySource ? (
+        <figure
+          className="siu-mmd siu-mmd-failed"
+          data-theme={dark ? 'dark' : 'light'}
+          data-state="failed"
+          aria-label={lang === 'zh' ? 'Mermaid 图表' : 'Mermaid diagram'}
+        >
+          <div className="siu-mmd-error" role="status">
+            <span>{messages.emptySource}</span>
+          </div>
+          <pre className="siu-mmd-src" tabIndex={0}>
+            <code>{source}</code>
+          </pre>
+        </figure>
+      ) : (
+        <MermaidDiagram
+          source={source}
+          loadMermaid={loadMermaid}
+          streaming={!complete}
+          dark={dark}
+          lang={lang}
+          motion={reducedMotion ? { preset: 'none' } : undefined}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,499 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import {
+  CardThemeProvider,
+  CardView,
+  type CardActionOutcome,
+  type CardImageOpen,
+  type CardTheme,
+} from 'simple-intelligent-ui/react';
+import type { CardActionRequest, CardState } from 'simple-intelligent-ui';
+
+import {
+  buildOpenCardRecord,
+  buildRedrawMessage,
+  cardStateFromReply,
+  deriveCardPhase,
+  evaluateCardSubmit,
+  MERMAID_ASSET_PATH,
+  parseSurfaceCard,
+  stripPasswordFields,
+} from './card-state';
+import { ExpandedImageViewer } from './image-viewer';
+import { getSurfaceMessages } from './messages';
+import {
+  applyHostTheme,
+  createMermaidAssetLoader,
+  prefersReducedMotion,
+  subscribeReducedMotion,
+} from './surface-host';
+import {
+  observeContentHeight,
+  SurfaceProtocolError,
+  type ContentHeightHandle,
+  type SurfaceClient,
+  type SurfaceState,
+  type SurfaceValues,
+} from './surface-client.mjs';
+
+const SAFE_URL_RE = /^https?:\/\//i;
+const NARROW_WIDTH_PX = 480;
+
+export interface CardSurfaceAppProps {
+  client: SurfaceClient;
+}
+
+export function CardSurfaceApp({ client }: CardSurfaceAppProps) {
+  const [surfaceState, setSurfaceState] = useState<SurfaceState | null>(null);
+  const [initialDraft, setInitialDraft] = useState<SurfaceValues | null>(null);
+  const [localSubmitted, setLocalSubmitted] = useState<CardState | null>(null);
+  const [localRedrawSent, setLocalRedrawSent] = useState(false);
+  const [redrawSending, setRedrawSending] = useState(false);
+  const [redrawError, setRedrawError] = useState<string | null>(null);
+  const [viewerDetail, setViewerDetail] = useState<CardImageOpen | null>(null);
+  const [diagramViewerOpen, setDiagramViewerOpen] = useState(false);
+
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const heightHandleRef = useRef<ContentHeightHandle | null>(null);
+  const draftValuesRef = useRef<Record<string, unknown>>({});
+  const reportedUnrecognizedRef = useRef<string | null>(null);
+  const lastHostReplyRef = useRef<SurfaceState['reply']>(null);
+  const wasExpandedRef = useRef(false);
+  const isExpandedRef = useRef(false);
+  const viewerDetailRef = useRef<CardImageOpen | null>(null);
+  viewerDetailRef.current = viewerDetail;
+
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = client.onState((nextState) => {
+      if (!active) return;
+      setSurfaceState(nextState);
+    });
+
+    void client.ready().then(
+      (result) => {
+        if (!active) return;
+        const draft = result.draft && typeof result.draft === 'object' ? { ...result.draft } : null;
+        draftValuesRef.current = draft ? { ...draft } : {};
+        setInitialDraft(draft);
+        setSurfaceState(result.state);
+      },
+      (error) => {
+        if (!active) return;
+        client.reportError(error instanceof Error ? error.message : String(error), 'init');
+      },
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [client]);
+
+  // 同步宿主明暗主题、令牌与文档语言
+  useEffect(() => {
+    if (!surfaceState) return;
+    applyHostTheme(surfaceState.theme, surfaceState.locale);
+  }, [surfaceState?.theme, surfaceState?.locale]);
+
+  const displayMode = surfaceState?.layout.displayMode ?? 'inline';
+  const expandedHeight = surfaceState?.layout.height;
+  isExpandedRef.current = displayMode === 'fullscreen';
+
+  // 监听库自带流程图查看器（portal 到 document.body）的开关，与宿主 expand 模式双向联动
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    let wasOpen = Boolean(document.body.querySelector('.siu-mmd-viewer'));
+    const sync = () => {
+      const open = Boolean(document.body.querySelector('.siu-mmd-viewer'));
+      if (open === wasOpen) return;
+      wasOpen = open;
+      setDiagramViewerOpen(open);
+      if (open) {
+        if (!isExpandedRef.current) {
+          void client.requestDisplayMode('fullscreen').catch(() => {
+            // 宿主拒绝放大时保持查看器可用
+          });
+        }
+      } else if (isExpandedRef.current && !viewerDetailRef.current) {
+        void client.requestDisplayMode('inline').catch(() => {});
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true });
+    return () => observer.disconnect();
+  }, [client]);
+
+  // 宿主收起（fullscreen → inline）时同步关闭图片/流程图查看器并重置内容高度测量
+  useEffect(() => {
+    if (displayMode === 'fullscreen') {
+      wasExpandedRef.current = true;
+      if (expandedHeight && expandedHeight > 0) {
+        client.reportSize(expandedHeight);
+      }
+      return;
+    }
+    if (wasExpandedRef.current) {
+      wasExpandedRef.current = false;
+      setViewerDetail(null);
+      const closeDiagramBtn =
+        typeof document !== 'undefined'
+          ? document.querySelector<HTMLButtonElement>('.siu-mmd-viewer .siu-mmd-vbtn-close')
+          : null;
+      if (closeDiagramBtn) {
+        closeDiagramBtn.click();
+      }
+      setDiagramViewerOpen(false);
+      heightHandleRef.current?.reset();
+    }
+  }, [client, displayMode, expandedHeight]);
+
+  // 监听内容容器高度变化并去重上报（不产生尺寸循环）
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || !surfaceState) return;
+    const handle = observeContentHeight(el, client, {
+      isPaused: () => isExpandedRef.current,
+    });
+    heightHandleRef.current = handle;
+    return () => {
+      handle.disconnect();
+      if (heightHandleRef.current === handle) {
+        heightHandleRef.current = null;
+      }
+    };
+  }, [client, Boolean(surfaceState)]);
+
+  const parsed = useMemo(() => {
+    if (!surfaceState) return null;
+    return parseSurfaceCard(surfaceState.content.text, surfaceState.content.complete);
+  }, [surfaceState?.content.text, surfaceState?.content.complete]);
+
+  // 宿主撤回定格（reply 从有值变为 null）时恢复可编辑：发送时草稿已清空，改用当时发出的内容续填
+  useEffect(() => {
+    const withdrawn = surfaceState?.reply ? null : lastHostReplyRef.current;
+    lastHostReplyRef.current = surfaceState?.reply ?? null;
+    if (!withdrawn) return;
+    setLocalSubmitted(null);
+    setLocalRedrawSent(false);
+    setRedrawError(null);
+    if (!parsed?.prepared) return;
+    const { card, actions } = parsed.prepared;
+    const sent = stripPasswordFields(
+      card,
+      cardStateFromReply(card, actions, withdrawn.values).values ?? {},
+    );
+    if (Object.keys(sent).length === 0) return;
+    draftValuesRef.current = sent;
+    setInitialDraft(sent);
+    void client.saveDraft(sent).catch(() => {});
+  }, [client, parsed?.prepared, surfaceState?.reply]);
+
+  // 内容完整结束后仍无法解析为卡片 → 通知宿主无法识别
+  useEffect(() => {
+    if (!surfaceState || !parsed) return;
+    if (!parsed.unrecognized) {
+      reportedUnrecognizedRef.current = null;
+      return;
+    }
+    if (reportedUnrecognizedRef.current === surfaceState.content.text) return;
+    reportedUnrecognizedRef.current = surfaceState.content.text;
+    client.reportUnrecognized();
+  }, [client, parsed, surfaceState]);
+
+  const messages = useMemo(
+    () => getSurfaceMessages(surfaceState?.locale),
+    [surfaceState?.locale],
+  );
+
+  const openRecord = useMemo<CardState | null>(() => {
+    if (!parsed?.prepared) return null;
+    return buildOpenCardRecord(parsed.prepared.card, parsed.prepared.actions, initialDraft);
+  }, [parsed?.prepared, initialDraft]);
+
+  const effectiveRecord = useMemo<CardState | null>(() => {
+    if (!parsed?.prepared || !openRecord) return null;
+    if (surfaceState?.reply) {
+      return cardStateFromReply(
+        parsed.prepared.card,
+        parsed.prepared.actions,
+        surfaceState.reply.values,
+      );
+    }
+    if (localSubmitted) return localSubmitted;
+    return openRecord;
+  }, [parsed?.prepared, openRecord, surfaceState?.reply, localSubmitted]);
+
+  const phase = useMemo(() => {
+    if (!parsed?.segment || !effectiveRecord || !surfaceState) return null;
+    return deriveCardPhase(parsed.segment, effectiveRecord, surfaceState.content.complete);
+  }, [parsed?.segment, effectiveRecord, surfaceState?.content.complete]);
+
+  const loadMermaid = useMemo(() => createMermaidAssetLoader(client, MERMAID_ASSET_PATH), [client]);
+
+  const cardTheme = useMemo<CardTheme>(
+    () => ({
+      messages: messages.card,
+      mermaid: { loadMermaid },
+      ...(reducedMotion ? { motion: { preset: 'none' } } : {}),
+    }),
+    [messages.card, loadMermaid, reducedMotion],
+  );
+
+  const handleOpenUrl = useCallback(
+    (url: string) => {
+      if (!SAFE_URL_RE.test(url.trim())) return;
+      void client.openLink(url.trim()).catch(() => {
+        // 取消或拒绝打开链接由宿主处理
+      });
+    },
+    [client],
+  );
+
+  // 拦截卡片 Markdown 中渲染出的 <a href="https://...">，改走宿主 open-link
+  const handleContainerClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest('a[href]');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href')?.trim() ?? '';
+      if (!SAFE_URL_RE.test(href)) return;
+      event.preventDefault();
+      handleOpenUrl(href);
+    },
+    [handleOpenUrl],
+  );
+
+  const handleOpenImage = useCallback(
+    (detail: CardImageOpen) => {
+      void client.requestDisplayMode('fullscreen').then(
+        () => {
+          setViewerDetail(detail);
+        },
+        () => {
+          // 宿主拒绝放大时不弹出被裁切的浮层
+        },
+      );
+    },
+    [client],
+  );
+
+  const handleCloseViewer = useCallback(() => {
+    setViewerDetail(null);
+    void client.requestDisplayMode('inline').catch(() => {});
+  }, [client]);
+
+  const handleValuesChange = useCallback(
+    async (delta: Record<string, unknown>) => {
+      if (!parsed?.prepared) return { ok: true as const };
+      const cleanDelta = stripPasswordFields(parsed.prepared.card, delta);
+      if (Object.keys(cleanDelta).length === 0) return { ok: true as const };
+      const merged = { ...draftValuesRef.current, ...cleanDelta };
+      draftValuesRef.current = merged;
+      try {
+        await client.saveDraft(merged);
+      } catch {
+        // 草稿保存失败不影响继续填写
+      }
+      return { ok: true as const };
+    },
+    [client, parsed?.prepared],
+  );
+
+  const handleAction = useCallback(
+    async (request: CardActionRequest): Promise<CardActionOutcome> => {
+      if (!parsed?.prepared || !openRecord) {
+        return { ok: false, message: messages.sendFailed, final: false };
+      }
+      const evaluated = evaluateCardSubmit(
+        openRecord,
+        parsed.prepared.card,
+        request,
+        messages.locale,
+      );
+      if (!evaluated.ok) {
+        return { ok: false, message: evaluated.message, final: evaluated.final };
+      }
+
+      try {
+        await client.send({ text: evaluated.text, values: evaluated.values });
+      } catch (error) {
+        if (error instanceof SurfaceProtocolError) {
+          if (error.reason === 'already_sent') {
+            return { ok: false, message: messages.alreadySent, final: true };
+          }
+          if (error.reason === 'sending_unavailable') {
+            return {
+              ok: false,
+              message:
+                surfaceState?.interaction.reason?.trim() ||
+                error.message ||
+                messages.sendingUnavailable,
+              final: false,
+            };
+          }
+          if (error.reason === 'user_activation_required') {
+            return { ok: false, message: messages.userActivationRequired, final: false };
+          }
+          return {
+            ok: false,
+            message: error.message && error.message !== error.reason ? error.message : messages.sendFailed,
+            final: false,
+          };
+        }
+        return {
+          ok: false,
+          message: error instanceof Error && error.message ? error.message : messages.sendFailed,
+          final: false,
+        };
+      }
+
+      draftValuesRef.current = {};
+      setLocalSubmitted(evaluated.record);
+      void client.saveDraft(null).catch(() => {});
+      return { ok: true };
+    },
+    [client, messages, openRecord, parsed?.prepared, surfaceState?.interaction.reason],
+  );
+
+  const handleRedraw = useCallback(async () => {
+    if (!parsed?.prepared || redrawSending || localRedrawSent || surfaceState?.reply) {
+      return;
+    }
+    setRedrawSending(true);
+    setRedrawError(null);
+    const text = buildRedrawMessage(parsed.prepared.card, messages.locale);
+    try {
+      await client.send({
+        text,
+        values: {
+          action: { kind: 'redraw' },
+          buttonText: messages.redrawButton,
+        },
+      });
+      setLocalRedrawSent(true);
+    } catch (error) {
+      if (error instanceof SurfaceProtocolError) {
+        if (error.reason === 'already_sent') {
+          setLocalRedrawSent(true);
+          return;
+        }
+        if (error.reason === 'sending_unavailable') {
+          setRedrawError(
+            surfaceState?.interaction.reason?.trim() ||
+              error.message ||
+              messages.sendingUnavailable,
+          );
+          return;
+        }
+        if (error.reason === 'user_activation_required') {
+          setRedrawError(messages.userActivationRequired);
+          return;
+        }
+        setRedrawError(
+          error.message && error.message !== error.reason ? error.message : messages.sendFailed,
+        );
+        return;
+      }
+      setRedrawError(
+        error instanceof Error && error.message ? error.message : messages.sendFailed,
+      );
+    } finally {
+      setRedrawSending(false);
+    }
+  }, [
+    client,
+    localRedrawSent,
+    messages,
+    parsed?.prepared,
+    redrawSending,
+    surfaceState?.interaction.reason,
+    surfaceState?.reply,
+  ]);
+
+  if (!surfaceState || !parsed) {
+    return null;
+  }
+
+  if (!parsed.segment || !effectiveRecord || !phase || !openRecord) {
+    return null;
+  }
+
+  const isNarrow =
+    surfaceState.layout.width > 0 && surfaceState.layout.width < NARROW_WIDTH_PX;
+  const isStreaming = phase === 'streaming';
+  const isDegraded = Boolean(surfaceState.content.complete && phase === 'degraded');
+  const readOnly = Boolean(isStreaming || isDegraded || !parsed.segment.closed);
+  const hasReply = Boolean(surfaceState.reply || localSubmitted || localRedrawSent);
+  const isFrozen = phase === 'submitted' || phase === 'frozen';
+  const canShowRedrawButton = Boolean(isDegraded && !hasReply && surfaceState.interaction.canSend);
+  const disabledReason =
+    !isFrozen && !readOnly && !surfaceState.interaction.canSend
+      ? surfaceState.interaction.reason?.trim() || messages.sendingUnavailable
+      : undefined;
+  // 流程图查看器采用 fixed 定位且脱离文档流，放大时撑开根容器高度，避免宿主回落到卡片内联高度
+  const expandedMinHeight =
+    diagramViewerOpen && displayMode === 'fullscreen' && expandedHeight && expandedHeight > 0
+      ? `${expandedHeight}px`
+      : undefined;
+
+  return (
+    <div
+      ref={contentRef}
+      className="agentre-cards-root"
+      style={expandedMinHeight ? { minHeight: expandedMinHeight } : undefined}
+      data-narrow={isNarrow ? 'true' : undefined}
+      data-reduced-motion={reducedMotion ? 'true' : undefined}
+      onClick={handleContainerClick}
+    >
+      <div className="agentre-card-slot" hidden={Boolean(viewerDetail)}>
+        <CardThemeProvider value={cardTheme}>
+          <CardView
+            record={isDegraded ? openRecord : effectiveRecord}
+            readOnly={readOnly}
+            skeleton={Boolean(isStreaming || parsed.segment.streaming)}
+            formulas={isStreaming || !parsed.segment.closed ? false : undefined}
+            imagePolicy="click"
+            disabledReason={disabledReason}
+            onOpenUrl={handleOpenUrl}
+            onOpenImage={handleOpenImage}
+            onValuesChange={isFrozen || readOnly ? undefined : handleValuesChange}
+            onAction={isFrozen || readOnly ? undefined : handleAction}
+          />
+        </CardThemeProvider>
+        {isDegraded ? (
+          <div className="agentre-card-degraded" role="status">
+            <div className="agentre-card-degraded-row">
+              <span className="agentre-card-degraded-text">{messages.degradedNotice}</span>
+              {canShowRedrawButton ? (
+                <button
+                  type="button"
+                  className="agentre-card-redraw-btn"
+                  disabled={redrawSending}
+                  onClick={() => void handleRedraw()}
+                >
+                  {messages.redrawButton}
+                </button>
+              ) : null}
+            </div>
+            {redrawError ? (
+              <div className="agentre-card-degraded-error" role="alert">
+                {redrawError}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {viewerDetail ? (
+        <ExpandedImageViewer
+          detail={viewerDetail}
+          messages={messages}
+          height={expandedHeight}
+          onClose={handleCloseViewer}
+        />
+      ) : null}
+    </div>
+  );
+}

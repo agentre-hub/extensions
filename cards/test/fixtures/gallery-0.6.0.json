@@ -1,0 +1,443 @@
+[
+  {
+    "id": "stat",
+    "tag": "<stat>",
+    "diagramGroup": null,
+    "en": "<card title=\"Coffee cart · today\">\n<stat label=\"Cups sold\" value=\"214\" note=\"+12% vs Monday\" tone=\"good\" trend=\"160,171,188,190,214\" />\n<stat label=\"Avg. wait\" value=\"3.4\" unit=\"min\" note=\"Peak 7 min\" />\n<stat label=\"Oat milk left\" value=\"2\" unit=\"cartons\" note=\"Restock\" tone=\"bad\" />\n</card>",
+    "zh": "<card title=\"咖啡车 · 今天\">\n<stat label=\"卖出\" value=\"214\" unit=\"杯\" note=\"比周一 +12%\" tone=\"good\" trend=\"160,171,188,190,214\" />\n<stat label=\"平均等待\" value=\"3.4\" unit=\"分钟\" note=\"高峰 7 分钟\" />\n<stat label=\"燕麦奶\" value=\"2\" unit=\"盒\" note=\"该补货了\" tone=\"bad\" />\n</card>"
+  },
+  {
+    "id": "share",
+    "tag": "<share>",
+    "diagramGroup": null,
+    "en": "<card title=\"Where the weekend went\">\n<share unit=\"h\" total-label=\"Total\">\n  <part label=\"Hiking\" value=\"6\" />\n  <part label=\"Cooking\" value=\"3\" />\n  <part label=\"Reading\" value=\"2.5\" />\n  <part label=\"Errands\" value=\"1.5\" />\n</share>\n<share style=\"bar\" unit=\"GB\">\n  <part label=\"Photos\" value=\"182\" />\n  <part label=\"Apps\" value=\"64\" />\n  <part label=\"Free\" value=\"10\" />\n</share>\n</card>",
+    "zh": "<card title=\"周末时间花在哪\">\n<share unit=\"小时\" total-label=\"合计\">\n  <part label=\"徒步\" value=\"6\" />\n  <part label=\"做饭\" value=\"3\" />\n  <part label=\"看书\" value=\"2.5\" />\n  <part label=\"跑腿\" value=\"1.5\" />\n</share>\n<share style=\"bar\" unit=\"GB\">\n  <part label=\"照片\" value=\"182\" />\n  <part label=\"应用\" value=\"64\" />\n  <part label=\"剩余\" value=\"10\" />\n</share>\n</card>"
+  },
+  {
+    "id": "trend",
+    "tag": "<trend>",
+    "diagramGroup": null,
+    "en": "<card title=\"Bakery footfall\">\n<trend unit=\"visitors\" labels=\"Mon|Tue|Wed|Thu|Fri|Sat\" values=\"86|74|92|101|133|168\" />\n<trend style=\"bar\" unit=\"loaves\" labels=\"Wk 1|Wk 2|Wk 3\">\n  <series label=\"Sourdough\" values=\"120|135|150\" />\n  <series label=\"Rye\" values=\"60|58|71\" />\n</trend>\n</card>",
+    "zh": "<card title=\"面包店客流\">\n<trend unit=\"人\" labels=\"周一|周二|周三|周四|周五|周六\" values=\"86|74|92|101|133|168\" />\n<trend style=\"bar\" unit=\"个\" labels=\"第1周|第2周|第3周\">\n  <series label=\"酸种\" values=\"120|135|150\" />\n  <series label=\"黑麦\" values=\"60|58|71\" />\n</trend>\n</card>"
+  },
+  {
+    "id": "bars",
+    "tag": "<bars>",
+    "diagramGroup": null,
+    "en": "<card title=\"Book club votes\">\n<bars unit=\"votes\" sort=\"desc\">\n  <part label=\"The Long Way Home\" value=\"14\" />\n  <part label=\"Salt and Stars\" value=\"9\" sub=\"2 abstained\" />\n  <part label=\"Paper Lanterns\" value=\"6\" />\n</bars>\n</card>",
+    "zh": "<card title=\"读书会投票\">\n<bars unit=\"票\" sort=\"desc\">\n  <part label=\"《回家的长路》\" value=\"14\" />\n  <part label=\"《盐与星》\" value=\"9\" sub=\"2 人弃权\" />\n  <part label=\"《纸灯笼》\" value=\"6\" />\n</bars>\n</card>"
+  },
+  {
+    "id": "progress",
+    "tag": "<progress>",
+    "diagramGroup": null,
+    "en": "<card title=\"Moving house\">\n<progress label=\"Plan\" steps=\"Pack|Load|Drive|Unpack\" current=\"2\" />\n<progress label=\"Boxes packed\" value=\"31\" total=\"40\" />\n</card>",
+    "zh": "<card title=\"搬家\">\n<progress label=\"步骤\" steps=\"打包|装车|运输|拆箱\" current=\"2\" />\n<progress label=\"已打包\" value=\"31\" total=\"40\" />\n</card>"
+  },
+  {
+    "id": "item",
+    "tag": "<item>",
+    "diagramGroup": null,
+    "en": "<card title=\"Trip bookings\">\n<item icon=\"cal\" title=\"Train to Lisbon\" sub=\"Fri 08:12 · Seat 42A\" badge=\"Confirmed\" tone=\"success\" />\n<item icon=\"key\" title=\"Alfama guesthouse\" sub=\"2 nights\" value=\"€186\" value-sub=\"€93/night\" value-tone=\"good\" />\n<item icon=\"alert\" title=\"Museum tickets\" sub=\"Sold out for Saturday\">\n  <button action=\"sunday\">Try Sunday</button>\n</item>\n</card>",
+    "zh": "<card title=\"行程预订\">\n<item icon=\"cal\" title=\"去杭州的高铁\" sub=\"周五 08:12 · 5 车 12F\" badge=\"已出票\" tone=\"success\" />\n<item icon=\"key\" title=\"西湖边民宿\" sub=\"住 2 晚\" value=\"¥860\" value-sub=\"每晚 ¥430\" value-tone=\"good\" />\n<item icon=\"alert\" title=\"博物馆门票\" sub=\"周六已约满\">\n  <button action=\"sunday\">改约周日</button>\n</item>\n</card>"
+  },
+  {
+    "id": "table",
+    "tag": "table · <badge>",
+    "diagramGroup": null,
+    "en": "<card title=\"Plant watering\">\n| Plant | Every | Last | Status |\n| --- | ---: | --- | --- |\n| Monstera | 7 days | Mon | <badge tone=\"success\">OK</badge> |\n| Fiddle fig | 10 days | 12 days ago | <badge tone=\"danger\">Overdue</badge> +2d |\n| Pothos | 5 days | Wed | <badge tone=\"warning\">Tomorrow</badge> |\n</card>",
+    "zh": "<card title=\"浇水表\">\n| 植物 | 间隔 | 上次 | 状态 |\n| --- | ---: | --- | --- |\n| 龟背竹 | 7 天 | 周一 | <badge tone=\"success\">正常</badge> |\n| 琴叶榕 | 10 天 | 12 天前 | <badge tone=\"danger\">超时</badge> 2 天 |\n| 绿萝 | 5 天 | 周三 | <badge tone=\"warning\">明天</badge> |\n</card>"
+  },
+  {
+    "id": "timeline",
+    "tag": "<timeline>",
+    "diagramGroup": null,
+    "en": "<card title=\"Parcel #A-2291\">\n<timeline>\n  <event time=\"Mon 09:40\" title=\"Picked up\" tone=\"success\" />\n  <event time=\"Tue 22:15\" title=\"Customs hold\" sub=\"Invoice requested\" tone=\"danger\" />\n  <event time=\"Wed 11:02\" title=\"Released, out for delivery\" tone=\"active\" />\n</timeline>\n</card>",
+    "zh": "<card title=\"包裹 A-2291\">\n<timeline>\n  <event time=\"周一 09:40\" title=\"已揽收\" tone=\"success\" />\n  <event time=\"周二 22:15\" title=\"海关扣留\" sub=\"要求补发票\" tone=\"danger\" />\n  <event time=\"周三 11:02\" title=\"已放行，派送中\" tone=\"active\" />\n</timeline>\n</card>"
+  },
+  {
+    "id": "callout",
+    "tag": "<callout>",
+    "diagramGroup": null,
+    "en": "<card title=\"Before you repaint\">\n<callout tone=\"warning\" title=\"Lead paint possible\">\nThe house is from 1962. Test a chip before sanding.\n</callout>\n<callout tone=\"success\" badge=\"Ready\" badge-tone=\"success\">Primer dries in 4 hours at 20 °C.</callout>\n</card>",
+    "zh": "<card title=\"刷墙之前\">\n<callout tone=\"warning\" title=\"可能有含铅涂料\">\n房子是 1962 年的，打磨前先取一小块检测。\n</callout>\n<callout tone=\"success\" badge=\"就绪\" badge-tone=\"success\">底漆 20 °C 下 4 小时干透。</callout>\n</card>"
+  },
+  {
+    "id": "columns",
+    "tag": "<columns> · <details>",
+    "diagramGroup": null,
+    "en": "<card title=\"Two laptops\">\n<columns weights=\"1 1\">\n<col>\n**Light 13\"**\n1.1 kg · 18 h battery\n</col>\n<col>\n**Pro 14\"**\n1.6 kg · better screen\n</col>\n</columns>\n<details>\n<summary>Full spec comparison</summary>\n\n- RAM: 16 GB vs 32 GB\n- Ports: 2 vs 4\n</details>\n</card>",
+    "zh": "<card title=\"两台笔记本\">\n<columns weights=\"1 1\">\n<col>\n**轻薄 13 寸**\n1.1 kg · 续航 18 小时\n</col>\n<col>\n**专业 14 寸**\n1.6 kg · 屏幕更好\n</col>\n</columns>\n<details>\n<summary>完整参数对比</summary>\n\n- 内存：16 GB 对 32 GB\n- 接口：2 个对 4 个\n</details>\n</card>"
+  },
+  {
+    "id": "choice",
+    "tag": "<choice>",
+    "diagramGroup": null,
+    "en": "<card title=\"Dinner order\">\n<choice name=\"main\" label=\"Main\" options=\"Ramen|Bibimbap|Pad thai\" default=\"Ramen\" required />\n<choice name=\"extras\" label=\"Extras\" options=\"Egg|Kimchi|Extra noodles|Spicy oil\" multiple />\n<choice name=\"note\" label=\"Allergies\" options=\"None|Peanuts\" allow-custom placeholder=\"Something else\" />\n<button primary submit>Place order</button>\n</card>",
+    "zh": "<card title=\"晚饭点什么\">\n<choice name=\"main\" label=\"主食\" options=\"拉面|拌饭|炒河粉\" default=\"拉面\" required />\n<choice name=\"extras\" label=\"加料\" options=\"溏心蛋|泡菜|加面|辣油\" multiple />\n<choice name=\"note\" label=\"忌口\" options=\"没有|花生\" allow-custom placeholder=\"其他忌口\" />\n<button primary submit>下单</button>\n</card>"
+  },
+  {
+    "id": "fields",
+    "tag": "<input> · <date> · <toggle>",
+    "diagramGroup": null,
+    "en": "<card title=\"Dog walking request\">\n<input name=\"dog\" label=\"Dog's name\" placeholder=\"e.g. Biscuit\" required />\n<input name=\"walks\" label=\"Walks per week\" type=\"number\" min=\"1\" max=\"14\" default=\"3\" />\n<date name=\"start\" label=\"Start on\" default=\"2026-12-21\" />\n<time name=\"at\" label=\"Preferred time\" default=\"07:30\" />\n<toggle name=\"photos\" label=\"Send me a photo\" hint=\"After each walk\" checked />\n<button primary submit>Send request</button>\n</card>",
+    "zh": "<card title=\"遛狗预约\">\n<input name=\"dog\" label=\"狗狗名字\" placeholder=\"比如：饼干\" required />\n<input name=\"walks\" label=\"每周几次\" type=\"number\" min=\"1\" max=\"14\" default=\"3\" />\n<date name=\"start\" label=\"从哪天开始\" default=\"2026-12-21\" />\n<time name=\"at\" label=\"希望的时间\" default=\"07:30\" />\n<toggle name=\"photos\" label=\"发张照片给我\" hint=\"每次遛完后\" checked />\n<button primary submit>提交预约</button>\n</card>"
+  },
+  {
+    "id": "buttons",
+    "tag": "<button>",
+    "diagramGroup": null,
+    "en": "<card title=\"Your table at Nori, Sat 19:30\">\n<button primary submit hint=\"Keep your original table\">Keep booking</button>\n<button>Change time</button>\n<button ghost>Add a note</button>\n<button danger>Cancel booking</button>\n<button url=\"https://example.com/menu\">See menu</button>\n</card>",
+    "zh": "<card title=\"周六 19:30 · 海苔小馆 4 人位\">\n<button primary submit hint=\"保留原来的四人位\">保留预订</button>\n<button>改时间</button>\n<button ghost>加备注</button>\n<button danger>取消预订</button>\n<button url=\"https://example.com/menu\">看菜单</button>\n</card>"
+  },
+  {
+    "id": "quick",
+    "tag": "quick reply",
+    "diagramGroup": null,
+    "en": "<card title=\"Where should we shoot this weekend?\">\n<choice name=\"spot\" label=\"Pick one\" options=\"Botanic garden|Old harbour|River reeds\" />\n</card>",
+    "zh": "<card title=\"周末去哪拍照？\">\n<choice name=\"spot\" label=\"挑一个\" options=\"植物园温室|老码头仓库|江边芦苇滩\" />\n</card>"
+  },
+  {
+    "id": "tabs",
+    "tag": "<tabs>",
+    "diagramGroup": null,
+    "en": "<card title=\"Log levels\">\n<tabs label=\"Log level\">\n  <tab label=\"All\"><item title=\"09:00 · Build complete\" badge=\"INFO\" tone=\"success\" />\n<item title=\"09:02 · Cache miss\" badge=\"WARN\" tone=\"warning\" />\n<item title=\"09:04 · Probe timeout\" badge=\"ERROR\" tone=\"danger\" /></tab>\n  <tab label=\"INFO\"><item title=\"09:00 · Build complete\" badge=\"INFO\" tone=\"success\" /></tab>\n  <tab label=\"WARN\"><item title=\"09:02 · Cache miss\" badge=\"WARN\" tone=\"warning\" /></tab>\n  <tab label=\"ERROR\"><item title=\"09:04 · Probe timeout\" badge=\"ERROR\" tone=\"danger\" /></tab>\n</tabs>\n</card>",
+    "zh": "<card title=\"日志级别\">\n<tabs label=\"日志级别\">\n  <tab label=\"全部\"><item title=\"09:00 · 构建完成\" badge=\"INFO\" tone=\"success\" />\n<item title=\"09:02 · 缓存未命中\" badge=\"WARN\" tone=\"warning\" />\n<item title=\"09:04 · 探测超时\" badge=\"ERROR\" tone=\"danger\" /></tab>\n  <tab label=\"INFO\"><item title=\"09:00 · 构建完成\" badge=\"INFO\" tone=\"success\" /></tab>\n  <tab label=\"WARN\"><item title=\"09:02 · 缓存未命中\" badge=\"WARN\" tone=\"warning\" /></tab>\n  <tab label=\"ERROR\"><item title=\"09:04 · 探测超时\" badge=\"ERROR\" tone=\"danger\" /></tab>\n</tabs>\n</card>"
+  },
+  {
+    "id": "checklist",
+    "tag": "<checklist>",
+    "diagramGroup": null,
+    "en": "<card title=\"Daily care\">\n<checklist title=\"Daily cleaning\">\n  <toggle name=\"tray\" label=\"Empty the drip tray\" checked />\n  <toggle name=\"grounds\" label=\"Discard used grounds\" checked />\n  <toggle name=\"head\" label=\"Rinse the brew head\" hint=\"Let it cool first\" />\n  <toggle name=\"tank\" label=\"Refill the tank\" />\n  <toggle name=\"wand\" label=\"Wipe the steam wand\" />\n</checklist>\n</card>",
+    "zh": "<card title=\"每日养护\">\n<checklist title=\"每日清洁\">\n  <toggle name=\"tray\" label=\"清空接水盘\" checked />\n  <toggle name=\"grounds\" label=\"清理咖啡渣\" checked />\n  <toggle name=\"head\" label=\"冲洗冲煮头\" hint=\"待设备冷却后操作\" />\n  <toggle name=\"tank\" label=\"补充清水\" />\n  <toggle name=\"wand\" label=\"擦拭蒸汽棒\" />\n</checklist>\n</card>"
+  },
+  {
+    "id": "slider",
+    "tag": "<slider>",
+    "diagramGroup": null,
+    "en": "<card title=\"Brew temperature\">\n<slider name=\"temp\" label=\"Water temperature\" min=\"80\" max=\"100\" step=\"0.5\" unit=\"°C\" default=\"92.5\" />\n<calc name=\"fahrenheit\" value=\"{temp*1.8+32}\"/>\n<stat label=\"Fahrenheit\" value=\"{round(fahrenheit,1)}\" unit=\"°F\" />\n<when test=\"{temp >= 95}\"><callout tone=\"warning\">Try a coarser grind for a longer brew.</callout></when>\n</card>",
+    "zh": "<card title=\"冲煮温度\">\n<slider name=\"temp\" label=\"水温\" min=\"80\" max=\"100\" step=\"0.5\" unit=\"°C\" default=\"92.5\" />\n<calc name=\"fahrenheit\" value=\"{temp*1.8+32}\"/>\n<stat label=\"华氏温度\" value=\"{round(fahrenheit,1)}\" unit=\"°F\" />\n<when test=\"{temp >= 95}\"><callout tone=\"warning\">长时间浸泡时可尝试稍粗的研磨度。</callout></when>\n</card>"
+  },
+  {
+    "id": "computed-trend",
+    "tag": "<trend x>",
+    "diagramGroup": null,
+    "en": "<card title=\"Storage cost\">\n<slider name=\"gb\" label=\"Storage\" min=\"100\" max=\"5000\" step=\"100\" default=\"1000\" unit=\"GB\" />\n<slider name=\"reads\" label=\"Monthly reads\" min=\"10\" max=\"1000\" step=\"10\" default=\"100\" unit=\"× 10k\" />\n<calc name=\"standard\" value=\"{gb*0.12+reads*0.01}\" />\n<calc name=\"archive\" value=\"{gb*0.03+reads}\" />\n<stats layout=\"grid\">\n  <stat label=\"Standard\" value=\"¥{round(standard,2)}\" />\n  <stat label=\"Archive\" value=\"¥{round(archive,2)}\" />\n</stats>\n<when test=\"{standard >= archive}\"><callout tone=\"success\">Archive saves ¥{round(standard-archive,2)}</callout></when>\n<when test=\"{archive > standard}\"><callout tone=\"warning\">Standard saves ¥{round(archive-standard,2)}</callout></when>\n<trend title=\"Monthly cost by capacity (GB)\" unit=\"¥\" x=\"gb\" from=\"100\" to=\"5000\" points=\"40\">\n  <series label=\"Standard\" value=\"{standard}\" />\n  <series label=\"Archive\" value=\"{archive}\" />\n</trend>\n</card>",
+    "zh": "<card title=\"存储费用对比\">\n<slider name=\"gb\" label=\"存储容量\" min=\"100\" max=\"5000\" step=\"100\" default=\"1000\" unit=\"GB\" />\n<slider name=\"reads\" label=\"每月读取次数\" min=\"10\" max=\"1000\" step=\"10\" default=\"100\" unit=\"万次\" />\n<calc name=\"standard\" value=\"{gb*0.12+reads*0.01}\" />\n<calc name=\"archive\" value=\"{gb*0.03+reads}\" />\n<stats layout=\"grid\">\n  <stat label=\"标准存储\" value=\"¥{round(standard,2)}\" />\n  <stat label=\"归档存储\" value=\"¥{round(archive,2)}\" />\n</stats>\n<when test=\"{standard >= archive}\"><callout tone=\"success\">归档每月可省 ¥{round(standard-archive,2)}</callout></when>\n<when test=\"{archive > standard}\"><callout tone=\"warning\">标准存储每月可省 ¥{round(archive-standard,2)}</callout></when>\n<trend title=\"月费用随容量变化（GB）\" unit=\"¥\" x=\"gb\" from=\"100\" to=\"5000\" points=\"40\">\n  <series label=\"标准存储\" value=\"{standard}\" />\n  <series label=\"归档存储\" value=\"{archive}\" />\n</trend>\n</card>"
+  },
+  {
+    "id": "walkthrough",
+    "tag": "<steps>",
+    "diagramGroup": null,
+    "en": "<card title=\"TCP handshake\">\n<steps>\n<step title=\"SYN\">\n**Client requests a connection**\n<item title=\"Client\" badge=\"SYN_SENT\" tone=\"info\"/>\n<item title=\"Server\" badge=\"LISTEN\"/>\n<callout>Send the initial sequence number <badge>Seq = 1000</badge></callout>\n</step>\n<step title=\"SYN + ACK\">\n**Server acknowledges**\n<item title=\"Client\" badge=\"SYN_SENT\" tone=\"info\"/>\n<item title=\"Server\" badge=\"SYN_RCVD\" tone=\"warning\"/>\n<callout>Return acknowledgment <badge tone=\"success\">Ack = 1001</badge></callout>\n</step>\n<step title=\"ACK\">\n**Client confirms**\n<item title=\"Client\" badge=\"ESTABLISHED\" tone=\"success\"/>\n<item title=\"Server\" badge=\"ESTABLISHED\" tone=\"success\"/>\n<callout tone=\"success\">Ready to transfer data</callout>\n</step>\n</steps>\n</card>",
+    "zh": "<card title=\"TCP 三次握手\">\n<steps>\n<step title=\"SYN\">\n**客户端发起连接**\n<item title=\"客户端\" badge=\"SYN_SENT\" tone=\"info\"/>\n<item title=\"服务端\" badge=\"LISTEN\"/>\n<callout>发送初始序号 <badge>Seq = 1000</badge></callout>\n</step>\n<step title=\"SYN + ACK\">\n**服务端确认请求**\n<item title=\"客户端\" badge=\"SYN_SENT\" tone=\"info\"/>\n<item title=\"服务端\" badge=\"SYN_RCVD\" tone=\"warning\"/>\n<callout>返回确认号 <badge tone=\"success\">Ack = 1001</badge></callout>\n</step>\n<step title=\"ACK\">\n**客户端完成确认**\n<item title=\"客户端\" badge=\"ESTABLISHED\" tone=\"success\"/>\n<item title=\"服务端\" badge=\"ESTABLISHED\" tone=\"success\"/>\n<callout tone=\"success\">连接建立，可以传输数据。</callout>\n</step>\n</steps>\n</card>"
+  },
+  {
+    "id": "rating",
+    "tag": "<rating>",
+    "diagramGroup": null,
+    "en": "<card title=\"Taste test\">\n<rating name=\"taste\" label=\"Taste\" hint=\"Choose one to five stars\" required />\n</card>",
+    "zh": "<card title=\"试饮打分\">\n<rating name=\"taste\" label=\"口感评分\" hint=\"选择 1 到 5 星\" required />\n</card>"
+  },
+  {
+    "id": "carousel",
+    "tag": "<carousel>",
+    "diagramGroup": null,
+    "en": "<card title=\"Roast finder\">\n<carousel title=\"Tasting notes\">\n  <slide title=\"Morning blend\" cover=\"https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=960&q=80\" source=\"Unsplash\" subtitle=\"Whole beans · 250 g\" rating=\"4.5\" value=\"¥88\" points=\"Mellow|Hazelnut\" badge=\"Light\" badge-tone=\"success\">\n    <button action=\"pick0\">Choose this</button>\n  </slide>\n  <slide title=\"Highland roast\" cover=\"https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?w=960&q=80\" source=\"Unsplash\" subtitle=\"Whole beans · 250 g\" rating=\"4.8\" value=\"¥108\" points=\"Rich body|Cocoa\">\n    <button action=\"pick1\">Choose this</button>\n  </slide>\n  <slide title=\"Citrus bloom\" cover=\"https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=960&q=80\" source=\"Unsplash\" subtitle=\"Whole beans · 250 g\" rating=\"4.3\" value=\"¥96\" points=\"Bright acidity|Orange\">\n    <button action=\"pick2\">Choose this</button>\n  </slide>\n  <slide title=\"Midnight decaf\" cover=\"https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=960&q=80\" source=\"Unsplash\" subtitle=\"Whole beans · 250 g\" rating=\"4.6\" value=\"¥118\" points=\"Silky|Caramel\">\n    <button url=\"https://en.wikipedia.org/wiki/Decaffeination\">About decaf</button>\n  </slide>\n</carousel>\n</card>",
+    "zh": "<card title=\"咖啡豆对比\">\n<carousel title=\"风味笔记\">\n  <slide title=\"晨光拼配\" cover=\"https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=960&q=80\" source=\"Unsplash\" subtitle=\"整豆 · 250 克\" rating=\"4.5\" value=\"¥88\" points=\"顺滑|榛果香\" badge=\"清爽\" badge-tone=\"success\">\n    <button action=\"pick0\">选这款</button>\n  </slide>\n  <slide title=\"山岚深焙\" cover=\"https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?w=960&q=80\" source=\"Unsplash\" subtitle=\"整豆 · 250 克\" rating=\"4.8\" value=\"¥108\" points=\"醇厚|可可香\">\n    <button action=\"pick1\">选这款</button>\n  </slide>\n  <slide title=\"橙花浅焙\" cover=\"https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=960&q=80\" source=\"Unsplash\" subtitle=\"整豆 · 250 克\" rating=\"4.3\" value=\"¥96\" points=\"明亮果酸|橙子香\">\n    <button action=\"pick2\">选这款</button>\n  </slide>\n  <slide title=\"午夜低因\" cover=\"https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=960&q=80\" source=\"Unsplash\" subtitle=\"整豆 · 250 克\" rating=\"4.6\" value=\"¥118\" points=\"柔和|焦糖香\">\n    <button url=\"https://en.wikipedia.org/wiki/Decaffeination\">了解低因</button>\n  </slide>\n</carousel>\n</card>"
+  },
+  {
+    "id": "collage",
+    "tag": "<collage>",
+    "diagramGroup": null,
+    "en": "<card title=\"Coffee studies\">\n<collage>\n![Coffee study 1](https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=960&q=80)\n![Coffee study 2](https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?w=960&q=80)\n![Coffee study 3](https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=960&q=80)\n![Coffee study 4](https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=960&q=80)\n![Coffee study 5](https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=960&q=80)\n![Coffee study 6](https://images.unsplash.com/photo-1498804103079-a6351b050096?w=960&q=80)\n</collage>\n</card>",
+    "zh": "<card title=\"咖啡剪影\">\n<collage>\n![咖啡剪影 1](https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=960&q=80)\n![咖啡剪影 2](https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?w=960&q=80)\n![咖啡剪影 3](https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=960&q=80)\n![咖啡剪影 4](https://images.unsplash.com/photo-1447933601403-0c6688de566e?w=960&q=80)\n![咖啡剪影 5](https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=960&q=80)\n![咖啡剪影 6](https://images.unsplash.com/photo-1498804103079-a6351b050096?w=960&q=80)\n</collage>\n</card>"
+  },
+  {
+    "id": "stats-grid",
+    "tag": "<stats>",
+    "diagramGroup": null,
+    "en": "<card title=\"Service health\">\n<stats layout=\"grid\">\n  <stat label=\"Uptime\" value=\"99.98\" unit=\"%\" icon=\"server\" badge=\"OK\" badge-tone=\"success\" />\n  <stat label=\"Avg. latency\" value=\"128\" unit=\"ms\" icon=\"clock\" />\n  <stat label=\"Errors\" value=\"2\" icon=\"alert\" tone=\"bad\" badge=\"Check\" badge-tone=\"warning\" />\n  <stat label=\"Passing tests\" value=\"186/186\" icon=\"check\" tone=\"good\" />\n</stats>\n</card>",
+    "zh": "<card title=\"服务状态\">\n<stats layout=\"grid\">\n  <stat label=\"可用率\" value=\"99.98\" unit=\"%\" icon=\"server\" badge=\"正常\" badge-tone=\"success\" />\n  <stat label=\"平均延迟\" value=\"128\" unit=\"ms\" icon=\"clock\" />\n  <stat label=\"异常\" value=\"2\" icon=\"alert\" tone=\"bad\" badge=\"待查\" badge-tone=\"warning\" />\n  <stat label=\"回归通过\" value=\"186/186\" icon=\"check\" tone=\"good\" />\n</stats>\n</card>"
+  },
+  {
+    "id": "range-bars",
+    "tag": "<bars mode=\"range\">",
+    "diagramGroup": null,
+    "en": "<card title=\"Daily spread\">\n<bars mode=\"range\" title=\"Temperature change\" unit=\"°C\">\n  <part label=\"Morning\" min=\"-3\" max=\"9\" sub=\"120 readings\" />\n  <part label=\"Afternoon\" min=\"4\" max=\"7\" />\n  <part label=\"Evening\" min=\"-1\" max=\"-1\" />\n</bars>\n</card>",
+    "zh": "<card title=\"日间区间\">\n<bars mode=\"range\" title=\"温度变化区间\" unit=\"°C\">\n  <part label=\"上午\" min=\"-3\" max=\"9\" sub=\"采样 120 次\" />\n  <part label=\"下午\" min=\"4\" max=\"7\" />\n  <part label=\"晚间\" min=\"-1\" max=\"-1\" />\n</bars>\n</card>"
+  },
+  {
+    "id": "accordion",
+    "tag": "<details>",
+    "diagramGroup": null,
+    "en": "<card title=\"Inspection notes\">\n<details open controls subtitle=\"3 today\"><summary>Checks</summary>All three checks finished.</details>\n<details subtitle=\"Weekly\"><summary>Maintenance</summary>Review the cache hit rate next week.</details>\n</card>",
+    "zh": "<card title=\"检查笔记\">\n<details open controls subtitle=\"今日 3 条\"><summary>检查记录</summary>三轮检查均已完成。</details>\n<details subtitle=\"每周复核\"><summary>维护安排</summary>下周复核缓存命中率。</details>\n</card>"
+  },
+  {
+    "id": "paged",
+    "tag": "<card paged>",
+    "diagramGroup": null,
+    "en": "<card title=\"Practice plan\" paged>\n<choice name=\"goal\" label=\"What would you like to practice?\" options=\"Reading|Speaking\" allow-custom required />\n<input name=\"minutes\" label=\"Minutes per day\" type=\"number\" min=\"10\" max=\"60\" required />\n<input name=\"note\" type=\"multiline\" label=\"Anything else?\" />\n<button primary submit action=\"plan\" hint=\"Create a seven-day schedule\">Make my plan</button>\n</card>",
+    "zh": "<card title=\"练习计划\" paged>\n<choice name=\"goal\" label=\"你想练习什么？\" options=\"阅读|口语\" allow-custom required />\n<input name=\"minutes\" label=\"每日时长（分钟）\" type=\"number\" min=\"10\" max=\"60\" required />\n<input name=\"note\" type=\"multiline\" label=\"其他要求\" />\n<button primary submit action=\"plan\" hint=\"提交后生成一周安排\">生成计划</button>\n</card>"
+  },
+  {
+    "id": "flashcards",
+    "tag": "<flashcards>",
+    "diagramGroup": null,
+    "en": "<card title=\"Quick review\">\n<flashcards title=\"HTTP status codes\">\n  <flash front=\"What does 301 mean?\" back=\"Moved permanently\" />\n  <flash front=\"304\" hint=\"Think about the cache\" back=\"Not modified\" />\n  <flash front=\"404\" back=\"Not found\" />\n  <flash front=\"503\" back=\"Service unavailable\" />\n</flashcards>\n</card>",
+    "zh": "<card title=\"翻卡自测\">\n<flashcards title=\"HTTP 状态码\">\n  <flash front=\"301 表示什么？\" back=\"资源永久迁移到新地址。\" />\n  <flash front=\"304\" hint=\"想想浏览器缓存\" back=\"资源未修改，可以复用缓存。\" />\n  <flash front=\"404\" back=\"未找到资源。\" />\n  <flash front=\"503\" back=\"服务暂时不可用。\" />\n</flashcards>\n</card>"
+  },
+  {
+    "id": "mobile-chips",
+    "tag": "<choice>",
+    "diagramGroup": null,
+    "en": "<card title=\"Quick order size\" subtitle=\"Short chips stay slim on phones\">\n<choice name=\"size\" label=\"Size\" options=\"S|M|L\" default=\"M\" required />\n<choice name=\"channel\" label=\"Notify via\" options=\"Email|SMS|Push\" allow-custom placeholder=\"Another channel\" />\n<choice name=\"checks\" label=\"Capabilities\" options=\"Validate|Formula|Repair|Paging\" default=\"Validate|Repair\" multiple />\n<button primary submit action=\"confirm\">Confirm</button>\n</card>",
+    "zh": "<card title=\"测试卡：选项胶囊\" subtitle=\"1–2 字选项在手机端保持纤细胶囊与 44px 触区\">\n<choice name=\"size\" label=\"规模\" options=\"小|中|大\" default=\"中\" required />\n<choice name=\"channel\" label=\"消息走哪个渠道\" options=\"邮件|短信|应用内推送\" allow-custom placeholder=\"自己写渠道\" />\n<choice name=\"checks\" label=\"勾选你想测的能力\" options=\"表单校验|实时计算|条件渲染|异常修复|分页卡片\" default=\"表单校验|异常修复\" multiple />\n<button primary submit action=\"confirm\">用这个配置</button>\n</card>"
+  },
+  {
+    "id": "env-vars",
+    "tag": "<item copy>",
+    "diagramGroup": null,
+    "en": "<card title=\"Environment Variables\" subtitle=\"Production · 3 variables\" badge=\"Synced\" tone=\"success\">\n<item title=\"DATABASE_URL\" value=\"postgres://app:prod@db.internal:5432/main\" secret copy />\n<item title=\"NEXT_PUBLIC_API\" value=\"https://api.example.com\" copy />\n<item title=\"STRIPE_SECRET\" value=\"sk_live_demo_only_placeholder\" secret copy />\n<item value=\"https://app.co/invite/x8f2k\" copy />\n</card>",
+    "zh": "<card title=\"环境变量与分享链接\" subtitle=\"生产环境 · 3 个变量\" badge=\"已同步\" tone=\"success\">\n<item title=\"DATABASE_URL\" value=\"postgres://app:prod@db.internal:5432/main\" secret copy />\n<item title=\"NEXT_PUBLIC_API\" value=\"https://api.example.com\" copy />\n<item title=\"STRIPE_SECRET\" value=\"sk_live_demo_only_placeholder\" secret copy />\n<item value=\"https://app.co/invite/x8f2k\" copy />\n</card>"
+  },
+  {
+    "id": "shipping-address",
+    "tag": "<columns> form",
+    "diagramGroup": null,
+    "en": "<card title=\"Shipping Address\" subtitle=\"Where should we deliver?\">\n<input name=\"street\" label=\"Street address\" placeholder=\"123 Main Street\" required />\n<columns>\n<col><input name=\"city\" label=\"City\" placeholder=\"San Francisco\" required /></col>\n<col><choice name=\"state\" label=\"State\" options=\"California|New York|Oregon|Washington\" default=\"California\" /></col>\n</columns>\n<columns>\n<input name=\"zip\" label=\"ZIP Code\" placeholder=\"94102\" required />\n<choice name=\"country\" label=\"Country\" options=\"United States|Canada|Japan\" default=\"United States\" />\n</columns>\n<toggle name=\"default_addr\" label=\"Save as default address\" checked />\n<button primary submit action=\"save\">Save Address</button>\n<button action=\"cancel\">Cancel</button>\n</card>",
+    "zh": "<card title=\"收货地址\" subtitle=\"请填写配送信息\">\n<input name=\"street\" label=\"详细地址\" placeholder=\"静安区南京西路 1266 号\" required />\n<columns>\n<col><input name=\"city\" label=\"城市\" placeholder=\"上海\" required /></col>\n<col><choice name=\"state\" label=\"省份\" options=\"上海|北京|广东|浙江\" default=\"上海\" /></col>\n</columns>\n<columns>\n<input name=\"zip\" label=\"邮编\" placeholder=\"200040\" required />\n<choice name=\"country\" label=\"国家 / 地区\" options=\"中国|日本|新加坡\" default=\"中国\" />\n</columns>\n<toggle name=\"default_addr\" label=\"设为默认收货地址\" checked />\n<button primary submit action=\"save\">保存地址</button>\n<button action=\"cancel\">取消</button>\n</card>"
+  },
+  {
+    "id": "traffic-channels",
+    "tag": "<trend style=\"bar\"> · <tabs>",
+    "diagramGroup": null,
+    "en": "<card title=\"Traffic channels\" subtitle=\"Monthly desktop and mobile sessions\" badge=\"Pending\" tone=\"neutral\">\n<tabs label=\"Channel views\">\n<tab label=\"Overview\">\n<trend style=\"bar\" labels=\"Jan|Feb|Mar|Apr|May|Jun\" unit=\"k\">\n  <series label=\"Desktop\" values=\"120|184|152|108|146|168\" />\n  <series label=\"Mobile\" values=\"58|112|84|62|96|118\" />\n</trend>\n<stat label=\"Desktop\" value=\"1,224\" unit=\"k\" />\n<stat label=\"Mobile\" value=\"860\" unit=\"k\" />\n<stat label=\"Mix delta\" value=\"+42%\" tone=\"good\" />\n</tab>\n<tab label=\"Net delta\">\n<bars labels=\"Q1|Q2|Q3|Q4\" unit=\"%\">\n  <series label=\"Organic\" values=\"12|18|-4|22\" />\n  <series label=\"Paid\" values=\"6|-8|10|14\" />\n</bars>\n<badge tone=\"success\">Healthy</badge>\n<badge tone=\"warning\">Warning</badge>\n<badge tone=\"active\">Live</badge>\n<badge tone=\"danger\">Alert</badge>\n</tab>\n</tabs>\n</card>",
+    "zh": "<card title=\"流量渠道\" subtitle=\"近 6 个月桌面端与移动端访问量\" badge=\"待复核\" tone=\"neutral\">\n<tabs label=\"渠道视图\">\n<tab label=\"总览\">\n<trend style=\"bar\" labels=\"1月|2月|3月|4月|5月|6月\" unit=\"k\">\n  <series label=\"桌面端\" values=\"120|184|152|108|146|168\" />\n  <series label=\"移动端\" values=\"58|112|84|62|96|118\" />\n</trend>\n<stat label=\"桌面端\" value=\"1,224\" unit=\"k\" />\n<stat label=\"移动端\" value=\"860\" unit=\"k\" />\n<stat label=\"增速差\" value=\"+42%\" tone=\"good\" />\n</tab>\n<tab label=\"净变动\">\n<bars labels=\"Q1|Q2|Q3|Q4\" unit=\"%\">\n  <series label=\"自然流量\" values=\"12|18|-4|22\" />\n  <series label=\"付费投放\" values=\"6|-8|10|14\" />\n</bars>\n<badge tone=\"success\">健康</badge>\n<badge tone=\"warning\">注意</badge>\n<badge tone=\"active\">进行中</badge>\n<badge tone=\"danger\">告警</badge>\n</tab>\n</tabs>\n</card>"
+  },
+  {
+    "id": "diagram-flowchart",
+    "tag": "flowchart TD",
+    "diagramGroup": "flows",
+    "en": "```mermaid\nflowchart TD\n  Check[Check forecast] --> Rain{Rain ≥ 40%?}\n  Rain -->|Yes| Porch[Move to porch]\n  Rain -->|No| Wind{Windy?}\n  Wind -->|Yes| Stakes[Pack weighted mat]\n  Wind -->|No| Blanket[Pack picnic blanket]\n  Stakes --> Go[Head to park]\n  Blanket --> Go\n```",
+    "zh": "```mermaid\nflowchart TD\n  Check[查看周末天气] --> Rain{降雨 ≥ 40%?}\n  Rain -->|是| Porch[改去阳台聚餐]\n  Rain -->|否| Wind{风力较大?}\n  Wind -->|是| Stakes[带防风地钉垫]\n  Wind -->|否| Blanket[带轻便野餐垫]\n  Stakes --> Go[出发去公园]\n  Blanket --> Go\n```"
+  },
+  {
+    "id": "diagram-sequence",
+    "tag": "sequenceDiagram",
+    "diagramGroup": "flows",
+    "en": "<card title=\"Birthday Cake Pre-order\" subtitle=\"Local bakery · Saturday pickup\" badge=\"Confirmed\" tone=\"info\">\n```mermaid\nsequenceDiagram\n  participant G as Guest\n  participant C as Counter\n  participant B as Baker\n  G->>C: Order berry cake\n  C->>B: Send bake ticket\n  B-->>C: Ready at 15:00\n  C-->>G: Share pickup code\n  B->>C: Box & chill cake\n  C-->>G: Ready for pickup\n```\n</card>",
+    "zh": "<card title=\"生日蛋糕预订\" subtitle=\"社区烘焙店 · 周六取货\" badge=\"已确认\" tone=\"info\">\n```mermaid\nsequenceDiagram\n  participant G as 顾客\n  participant C as 门店\n  participant B as 烘焙师\n  G->>C: 预订草莓蛋糕\n  C->>B: 下发制作单\n  B-->>C: 确认 15:00 出炉\n  C-->>G: 发送取货码\n  B->>C: 装盒冷藏完毕\n  C-->>G: 通知到店自提\n```\n</card>"
+  },
+  {
+    "id": "diagram-state",
+    "tag": "stateDiagram-v2",
+    "diagramGroup": "flows",
+    "en": "<card title=\"Parcel Locker States\" subtitle=\"Locker #14 · 48h free hold\" badge=\"Waiting\" tone=\"warning\">\n```mermaid\nstateDiagram-v2\n  [*] --> Stored: Courier drops parcel\n  Stored --> PickedUp: Code entered\n  Stored --> Overdue: Past 48 hours\n  Overdue --> PickedUp: Late fee paid\n  Overdue --> Returned: Past 7 days\n  PickedUp --> [*]\n  Returned --> [*]\n```\n\n<button primary action=\"extend_hold\">Extend 24h</button>\n<button ghost action=\"view_code\">Show pickup code</button>\n</card>",
+    "zh": "<card title=\"快递柜包裹状态\" subtitle=\"14 号格口 · 免费存放 48 小时\" badge=\"待取件\" tone=\"warning\">\n```mermaid\nstateDiagram-v2\n  [*] --> 已入柜: 快递员投递\n  已入柜 --> 已取走: 输入取件码\n  已入柜 --> 超期滞留: 超过 48 小时\n  超期滞留 --> 已取走: 补缴滞纳金\n  超期滞留 --> 退回网点: 满 7 天未取\n  已取走 --> [*]\n  退回网点 --> [*]\n```\n\n<button primary action=\"extend_hold\">延期 24 小时</button>\n<button ghost action=\"view_code\">查看取件码</button>\n</card>"
+  },
+  {
+    "id": "diagram-journey",
+    "tag": "journey",
+    "diagramGroup": "flows",
+    "en": "```mermaid\njourney\n  title Catching the 07:30 Train\n  section Leaving Home\n    Pack thermos: 5: Traveler\n    Walk to metro: 4: Traveler\n  section At Station\n    Security line: 2: Traveler, Staff\n    Find platform: 4: Traveler\n  section On Board\n    Stow bag & sit: 5: Traveler\n```",
+    "zh": "```mermaid\njourney\n  title 早班高铁出行体验\n  section 出门准备\n    装好保温杯: 5: 乘客\n    步行去地铁: 4: 乘客\n  section 进站候车\n    早高峰安检: 2: 乘客, 安检员\n    找到检票口: 4: 乘客\n  section 上车落座\n    放好行李开吃: 5: 乘客\n```"
+  },
+  {
+    "id": "diagram-swimlane",
+    "tag": "swimlane-beta",
+    "diagramGroup": "flows",
+    "en": "```mermaid\nswimlane-beta TD\n  subgraph Owner[Customer]\n    a[Drop off coat] --> d[Try & pick up]\n  end\n  subgraph Shop[Cleaner]\n    a --> b[Spot-treat collar]\n    b --> c[Wash & press]\n    c --> d\n  end\n```",
+    "zh": "```mermaid\nswimlane-beta TD\n  subgraph Owner[顾客]\n    a[送店登记] --> d[验收取衣]\n  end\n  subgraph Shop[干洗店]\n    a --> b[领口去渍]\n    b --> c[清洗烘干]\n    c --> d\n  end\n```"
+  },
+  {
+    "id": "diagram-eventmodeling",
+    "tag": "eventmodeling",
+    "diagramGroup": "flows",
+    "en": "<card title=\"Swim Lane Booking Slice\" subtitle=\"Event modeling · Pool desk\">\n```mermaid\neventmodeling\n  entity Swimmer\n  entity PoolDesk\n  tf 01 ui Swimmer.PickSlot \"Pick Slot\"\n  tf 02 cmd PoolDesk.ReserveLane ->> 01 \"Reserve Lane\"\n  tf 03 evt PoolDesk.LaneBooked ->> 02 \"Lane Booked\"\n  tf 04 rmo PoolDesk.LaneBoard ->> 03 \"Lane Schedule\"\n```\n</card>",
+    "zh": "<card title=\"泳池泳道预约切片\" subtitle=\"事件建模 · 社区游泳馆\">\n```mermaid\neventmodeling\n  entity Swimmer\n  entity PoolDesk\n  tf 01 ui Swimmer.PickSlot \"选择时段\"\n  tf 02 cmd PoolDesk.ReserveLane ->> 01 \"锁定泳道\"\n  tf 03 evt PoolDesk.LaneBooked ->> 02 \"泳道已预约\"\n  tf 04 rmo PoolDesk.LaneBoard ->> 03 \"今日排班表\"\n```\n</card>"
+  },
+  {
+    "id": "diagram-agentflow",
+    "tag": "agentflow",
+    "diagramGroup": "flows",
+    "en": "<card title=\"Weeknight Dinner Picker\" badge=\"20 min\" tone=\"success\">\n```mermaid\nagentflow\n  a[Scan fridge] --> b{Fresh greens?}\n  b -->|Yes| c[Garlic stir-fry]\n  b -->|No| d{Eggs & rice?}\n  d -->|Yes| e[Egg fried rice]\n  d -->|No| f[Order noodles]\n```\n\n<button primary action=\"start_timer\">Start 20m timer</button>\n<button ghost action=\"swap_idea\">Another idea</button>\n</card>",
+    "zh": "<card title=\"下班快手晚餐决策\" badge=\"20 分钟\" tone=\"success\">\n```mermaid\nagentflow\n  a[翻看冰箱存货] --> b{有绿叶青菜?}\n  b -->|有| c[蒜蓉快炒时蔬]\n  b -->|没有| d{有鸡蛋和剩饭?}\n  d -->|有| e[香葱蛋炒饭]\n  d -->|没有| f[楼下买碗面]\n```\n\n<button primary action=\"start_timer\">开 20 分钟计时</button>\n<button ghost action=\"swap_idea\">换个思路</button>\n</card>"
+  },
+  {
+    "id": "diagram-class",
+    "tag": "classDiagram",
+    "diagramGroup": "structure",
+    "en": "```mermaid\nclassDiagram\n  class Instrument {\n    +String code\n    +String status\n    +checkOut()\n  }\n  class Violin {\n    +String size\n    +tuneStrings()\n  }\n  class Flute {\n    +String key\n    +cleanPads()\n  }\n  Instrument <|-- Violin\n  Instrument <|-- Flute\n```",
+    "zh": "```mermaid\nclassDiagram\n  class Instrument[\"乐器\"] {\n    +String 编号\n    +String 状态\n    +借出登记()\n  }\n  class Violin[\"小提琴\"] {\n    +String 尺寸\n    +校音()\n  }\n  class Flute[\"长笛\"] {\n    +String 调式\n    +清洁按键()\n  }\n  Instrument <|-- Violin\n  Instrument <|-- Flute\n```"
+  },
+  {
+    "id": "diagram-er",
+    "tag": "erDiagram",
+    "diagramGroup": "structure",
+    "en": "<card title=\"Reading Corner Schema\" subtitle=\"Class 4B · Book log\">\n```mermaid\nerDiagram\n  STUDENT ||--o{ LOAN : borrows\n  BOOK ||--o{ LOAN : \"checked out in\"\n  STUDENT {\n    string id\n    string name\n  }\n  BOOK {\n    string code\n    string title\n  }\n  LOAN {\n    date due_date\n  }\n```\n</card>",
+    "zh": "<card title=\"班级读书角数据模型\" subtitle=\"四年级二班 · 借阅登记\">\n```mermaid\nerDiagram\n  STUDENT ||--o{ LOAN : \"借阅\"\n  BOOK ||--o{ LOAN : \"被借出\"\n  STUDENT[\"学生\"] {\n    string 学号\n    string 姓名\n  }\n  BOOK[\"图书\"] {\n    string 书号\n    string 书名\n  }\n  LOAN[\"借阅单\"] {\n    date 应还日期\n  }\n```\n</card>"
+  },
+  {
+    "id": "diagram-architecture",
+    "tag": "architecture-beta",
+    "diagramGroup": "structure",
+    "en": "<card title=\"Local Grocer Services\" badge=\"Store ops\" tone=\"info\">\n```mermaid\narchitecture-beta\n  group shop(cloud)[Storefront]\n  service pos(internet)[Checkout Till] in shop\n  service stock(server)[Restock Sync] in shop\n  service ledger(database)[Shelf Stock DB]\n  pos:R --> L:stock\n  stock:B --> T:ledger\n```\n</card>",
+    "zh": "<card title=\"生鲜小店系统分层\" badge=\"门店运行\" tone=\"info\">\n```mermaid\narchitecture-beta\n  group shop(cloud)[门店前场]\n  service pos(internet)[收银台] in shop\n  service stock(server)[补货同步] in shop\n  service ledger(database)[货架库存库]\n  pos:R --> L:stock\n  stock:B --> T:ledger\n```\n</card>"
+  },
+  {
+    "id": "diagram-c4",
+    "tag": "C4Context",
+    "diagramGroup": "structure",
+    "en": "```mermaid\nC4Context\n  title Half-Marathon Registration\n  Person(runner, \"Runner\", \"Registers and views split times\")\n  System(portal, \"Race Portal\", \"Manages bibs and wave groups\")\n  System_Ext(mat, \"Timing Mat\", \"Records chip finish times\")\n  Rel(runner, portal, \"Signs up\", \"Web\")\n  Rel(mat, portal, \"Uploads splits\", \"Feed\")\n```",
+    "zh": "```mermaid\nC4Context\n  title 城市半程马拉松报名\n  Person(runner, \"跑者\", \"在线报名并查看分段成绩\")\n  System(portal, \"赛事平台\", \"管理号码布与分区起跑\")\n  System_Ext(mat, \"芯片计时毯\", \"采集过线与完赛时间\")\n  Rel(runner, portal, \"提交报名\", \"网页\")\n  Rel(mat, portal, \"回传分段成绩\", \"数据同步\")\n```"
+  },
+  {
+    "id": "diagram-block",
+    "tag": "block-beta",
+    "diagramGroup": "structure",
+    "en": "```mermaid\nblock-beta\n  columns 3\n  sink[\"Wash\"] board[\"Chop\"] stove[\"Cook\"]\n  pass[\"Plating & Pantry\"]:3\n```",
+    "zh": "```mermaid\nblock-beta\n  columns 3\n  sink[\"清洗区\"] board[\"备菜区\"] stove[\"灶台区\"]\n  pass[\"出餐与储物台\"]:3\n```"
+  },
+  {
+    "id": "diagram-requirement",
+    "tag": "requirementDiagram",
+    "diagramGroup": "structure",
+    "en": "<card title=\"Flower Delivery Spec\" badge=\"Quality check\" tone=\"warning\">\n```mermaid\nrequirementDiagram\n  requirement \"Stem Hydration\" {\n    id: \"FLW-01\"\n    text: \"Keep stems damp during 2h transit\"\n    risk: medium\n    verifymethod: inspection\n  }\n  element \"Water Gel Wrap\" {\n    type: \"Packaging\"\n  }\n  \"Water Gel Wrap\" - satisfies -> \"Stem Hydration\"\n```\n</card>",
+    "zh": "<card title=\"同城鲜花保鲜规范\" badge=\"质检项\" tone=\"warning\">\n```mermaid\nrequirementDiagram\n  requirement \"花茎保湿\" {\n    id: \"FLW-01\"\n    text: \"2 小时配送途中保持花茎湿润\"\n    risk: medium\n    verifymethod: inspection\n  }\n  element \"保水棉套\" {\n    type: \"包装方案\"\n  }\n  \"保水棉套\" - satisfies -> \"花茎保湿\"\n```\n</card>"
+  },
+  {
+    "id": "diagram-packet",
+    "tag": "packet-beta",
+    "diagramGroup": "structure",
+    "en": "```mermaid\npacket-beta\n  0-7: \"Box ID\"\n  8-15: \"Temp (C)\"\n  16-23: \"Battery %\"\n  24-31: \"Checksum\"\n```",
+    "zh": "```mermaid\npacket-beta\n  0-7: \"冷箱号\"\n  8-15: \"温度值\"\n  16-23: \"电量%\"\n  24-31: \"校验位\"\n```"
+  },
+  {
+    "id": "diagram-usecase",
+    "tag": "usecase-beta",
+    "diagramGroup": "structure",
+    "en": "<card title=\"Tool Library Roles\" subtitle=\"Community shed\">\n```mermaid\nusecase-beta\n  direction TB\n  actor Neighbor(Neighbor)\n  actor Steward(Steward)\n  systemBoundary Shed(Tool Shed)\n    UC1(Borrow Drill)\n    UC2(Return Tool)\n    UC3(Inspect Blade)\n  end\n  Neighbor --> UC1\n  Neighbor --> UC2\n  Steward --> UC3\n```\n</card>",
+    "zh": "<card title=\"社区工具角角色分工\" subtitle=\"邻里共享屋\">\n```mermaid\nusecase-beta\n  direction TB\n  actor Neighbor(居民)\n  actor Steward(管理员)\n  systemBoundary Shed(共享工具角)\n    UC1(借用电钻)\n    UC2(登记归还)\n    UC3(检修工具)\n  end\n  Neighbor --> UC1\n  Neighbor --> UC2\n  Steward --> UC3\n```\n</card>"
+  },
+  {
+    "id": "diagram-gantt",
+    "tag": "gantt",
+    "diagramGroup": "schedules",
+    "en": "<card title=\"Weekend Study Repaint\" badge=\"2 days\" tone=\"info\">\n```mermaid\ngantt\n  title Repaint Schedule\n  dateFormat YYYY-MM-DD\n  axisFormat %a\n  section Prep\n    Move desk & tape  :a1, 2026-05-02, 1d\n    Wash & dry wall   :a2, 2026-05-02, 1d\n  section Paint\n    Primer coat       :b1, after a1, 1d\n    Final matte coat  :b2, after b1, 1d\n```\n\n<button primary action=\"save_plan\">Save schedule</button>\n</card>",
+    "zh": "<card title=\"周末书房刷墙排期\" badge=\"两天完工\" tone=\"info\">\n```mermaid\ngantt\n  title 翻新进度\n  dateFormat YYYY-MM-DD\n  axisFormat %m/%d\n  section 准备\n    移书桌贴美纹纸  :a1, 2026-05-02, 1d\n    擦墙找平晾干    :a2, 2026-05-02, 1d\n  section 粉刷\n    刷一遍底漆      :b1, after a1, 1d\n    刷两遍哑光面漆  :b2, after b1, 1d\n```\n\n<button primary action=\"save_plan\">保存排期</button>\n</card>"
+  },
+  {
+    "id": "diagram-sankey",
+    "tag": "sankey-beta",
+    "diagramGroup": "schedules",
+    "en": "```mermaid\nsankey-beta\n\nOrchard Pick,Farm Stand,420\nOrchard Pick,Cider Press,280\nOrchard Pick,Bakery,160\nFarm Stand,Fresh Bags,300\nFarm Stand,Dried Slices,120\n```",
+    "zh": "```mermaid\nsankey-beta\n\n果园采收,农贸摊位,420\n果园采收,鲜榨工坊,280\n果园采收,烘焙坊,160\n农贸摊位,鲜果礼袋,300\n农贸摊位,苹果干,120\n```"
+  },
+  {
+    "id": "diagram-radar",
+    "tag": "radar-beta",
+    "diagramGroup": "schedules",
+    "en": "<card title=\"Daily Trainer Comparison\" subtitle=\"Road running · 5 traits\">\n```mermaid\nradar-beta\n  axis cush[\"Cushion\"], weight[\"Light\"], grip[\"Grip\"], vent[\"Breathable\"], value[\"Value\"]\n  curve a[\"CloudPace\"]{88, 76, 80, 84, 74}\n  curve b[\"SwiftRoad\"]{74, 92, 86, 80, 88}\n  max 100\n  min 0\n```\n\n<button primary action=\"pick_cloud\">Pick CloudPace</button>\n<button action=\"pick_swift\">Pick SwiftRoad</button>\n</card>",
+    "zh": "<card title=\"日常慢跑鞋对比\" subtitle=\"公路训练 · 五维脚感\">\n```mermaid\nradar-beta\n  axis cush[\"缓震\"], weight[\"轻便\"], grip[\"抓地\"], vent[\"透气\"], value[\"性价比\"]\n  curve a[\"云步缓震款\"]{88, 76, 80, 84, 74}\n  curve b[\"轻风竞训款\"]{74, 92, 86, 80, 88}\n  max 100\n  min 0\n```\n\n<button primary action=\"pick_cloud\">选云步款</button>\n<button action=\"pick_swift\">选轻风款</button>\n</card>"
+  },
+  {
+    "id": "diagram-quadrant",
+    "tag": "quadrantChart",
+    "diagramGroup": "schedules",
+    "en": "```mermaid\nquadrantChart\n  title Weekend Chore Priority\n  x-axis Quick --> Takes Hours\n  y-axis Subtle --> Big Payoff\n  quadrant-1 Plan Together\n  quadrant-2 Do First\n  quadrant-3 Skip Today\n  quadrant-4 Batch Later\n  Clear Entry Shoes: [0.18, 0.85]\n  Wipe Kitchen Counters: [0.25, 0.78]\n  Sort Coat Closet: [0.76, 0.82]\n  Polish Brass Handles: [0.70, 0.25]\n```",
+    "zh": "```mermaid\nquadrantChart\n  title 周末大扫除优先级\n  x-axis 省时 --> 费时\n  y-axis 变化小 --> 变化大\n  quadrant-1 留整块时间\n  quadrant-2 顺手先做\n  quadrant-3 改天再说\n  quadrant-4 攒着处理\n  收纳玄关鞋子: [0.18, 0.85]\n  擦亮厨房台面: [0.25, 0.78]\n  整理换季衣柜: [0.76, 0.82]\n  擦拭柜门拉手: [0.70, 0.25]\n```"
+  },
+  {
+    "id": "diagram-kanban",
+    "tag": "kanban",
+    "diagramGroup": "schedules",
+    "en": "<card title=\"Science Fair Booth\" badge=\"Friday setup\" tone=\"info\">\n```mermaid\nkanban\n  todo[To Do]\n    t1[Print solar poster]\n  doing[In Progress]\n    t2[Wire mini fan demo]\n  done[Ready]\n    t3[Book corner table]\n```\n</card>",
+    "zh": "<card title=\"科技节展台筹备\" badge=\"周五布展\" tone=\"info\">\n```mermaid\nkanban\n  todo[待办]\n    t1[打印光伏海报]\n  doing[制作中]\n    t2[调试小风扇模型]\n  done[已完成]\n    t3[登记角落展位]\n```\n</card>"
+  },
+  {
+    "id": "diagram-mindmap",
+    "tag": "mindmap",
+    "diagramGroup": "schedules",
+    "en": "```mermaid\nmindmap\n  root((Day Hike))\n    Gear\n      Rain shell\n      Trail shoes\n    Food\n      Water 2L\n      Trail mix\n    Route\n      Ridge loop\n      Sunset point\n```",
+    "zh": "```mermaid\nmindmap\n  root((周末轻徒步))\n    装备\n      防风冲锋衣\n      防滑徒步鞋\n    补给\n      2L 饮用水\n      坚果能量棒\n    路线\n      山脊环线\n      观景亭折返\n```"
+  },
+  {
+    "id": "diagram-treemap",
+    "tag": "treemap-beta",
+    "diagramGroup": "schedules",
+    "en": "```mermaid\ntreemap-beta\n\"Fiction\": 540\n  \"Novels\": 340\n  \"Short Stories\": 200\n\"Non-Fiction\": 360\n  \"Cooking\": 210\n  \"Travel\": 150\n```",
+    "zh": "```mermaid\ntreemap-beta\n\"文学\": 540\n  \"长篇小说\": 340\n  \"短篇集\": 200\n\"生活\": 360\n  \"美食食谱\": 210\n  \"旅行随笔\": 150\n```"
+  },
+  {
+    "id": "diagram-gitgraph",
+    "tag": "gitGraph",
+    "diagramGroup": "schedules",
+    "en": "<card title=\"Autumn Menu Recipe Track\" subtitle=\"Test kitchen · Branching\">\n```mermaid\ngitGraph\n  commit id: \"Base broth\"\n  branch chili-test\n  checkout chili-test\n  commit id: \"Roast pepper oil\"\n  commit id: \"Dial back heat\"\n  checkout main\n  commit id: \"Noodle timing\"\n  merge chili-test id: \"Autumn launch\"\n```\n</card>",
+    "zh": "<card title=\"秋季菜单配方演进\" subtitle=\"研发厨房 · 试味分支\">\n```mermaid\ngitGraph\n  commit id: \"高汤定稿\"\n  branch spice-test\n  checkout spice-test\n  commit id: \"熬红油辣椒\"\n  commit id: \"调低辣度\"\n  checkout main\n  commit id: \"面条煮制计时\"\n  merge spice-test id: \"秋款上架\"\n```\n</card>"
+  },
+  {
+    "id": "diagram-timeline",
+    "tag": "timeline",
+    "diagramGroup": "schedules",
+    "en": "```mermaid\ntimeline\n  title Three-Day Old Town Trip\n  Day 1 : Morning market : Canal boat ride\n  Day 2 : Tea house visit : Pottery lane\n  Day 3 : Hilltop temple : Train home\n```",
+    "zh": "```mermaid\ntimeline\n  title 古城三日慢游\n  第一天 : 早市吃早茶 : 乘船游运河\n  第二天 : 老茶馆歇脚 : 逛陶艺老街\n  第三天 : 登高看古塔 : 傍晚返程\n```"
+  },
+  {
+    "id": "diagram-pie",
+    "tag": "pie",
+    "diagramGroup": "schedules",
+    "en": "```mermaid\npie showData\n  title Weekly Workout (min)\n  \"Easy Runs\" : 110\n  \"Strength\" : 65\n  \"Cycling\" : 50\n  \"Stretching\" : 25\n```",
+    "zh": "```mermaid\npie showData\n  title 每周运动时长（分钟）\n  \"慢跑\" : 110\n  \"力量\" : 65\n  \"骑行\" : 50\n  \"拉伸\" : 25\n```"
+  },
+  {
+    "id": "diagram-xychart",
+    "tag": "xychart-beta",
+    "diagramGroup": "schedules",
+    "en": "<card title=\"Balcony Tomato Harvest\" subtitle=\"Grams picked per week\">\n```mermaid\nxychart-beta\n  x-axis [W1, W2, W3, W4, W5, W6]\n  y-axis \"Grams\" 0 --> 600\n  bar [140, 260, 410, 520, 460, 310]\n  line [140, 260, 410, 520, 460, 310]\n```\n</card>",
+    "zh": "<card title=\"阳台番茄采收记录\" subtitle=\"每周采摘克数\">\n```mermaid\nxychart-beta\n  x-axis [\"第1周\", \"第2周\", \"第3周\", \"第4周\", \"第5周\", \"第6周\"]\n  y-axis \"克\" 0 --> 600\n  bar [140, 260, 410, 520, 460, 310]\n  line [140, 260, 410, 520, 460, 310]\n```\n</card>"
+  },
+  {
+    "id": "diagram-venn",
+    "tag": "venn-beta",
+    "diagramGroup": "analysis",
+    "en": "```mermaid\nvenn-beta\n  title Campus Sports Clubs\n  set A[\"Cycling\"]: 18\n  set B[\"Running\"]: 22\n  union A,B[\"Triathlon\"]: 7\n```",
+    "zh": "```mermaid\nvenn-beta\n  title 校园运动社团交集\n  set A[\"骑行社\"]: 18\n  set B[\"跑步社\"]: 22\n  union A,B[\"铁三小组\"]: 7\n```"
+  },
+  {
+    "id": "diagram-ishikawa",
+    "tag": "ishikawa-beta",
+    "diagramGroup": "analysis",
+    "en": "<card title=\"Why Pizza Crust Turns Soggy\" badge=\"Root cause\" tone=\"warning\">\n```mermaid\nishikawa-beta\n  Soggy Crust\n    Toppings\n      Wet mozzarella\n      Too much sauce\n    Baking\n      Cold baking stone\n      Low oven temp\n```\n</card>",
+    "zh": "<card title=\"披萨饼底发软归因\" badge=\"复盘\" tone=\"warning\">\n```mermaid\nishikawa-beta\n  饼底发软不脆\n    馅料配比\n      奶酪水分未沥干\n      番茄酱刷得太厚\n    烘烤条件\n      烤石预热不够\n      烤箱温度偏低\n```\n</card>"
+  },
+  {
+    "id": "diagram-treeview",
+    "tag": "treeView-beta",
+    "diagramGroup": "analysis",
+    "en": "```mermaid\ntreeView-beta\n  \"Road-Trip Trunk\"\n    \"Cooler Box\"\n      \"Sparkling water\"\n      \"Cut fruit\"\n    \"Camp Bin\"\n      \"Folding chairs\"\n      \"Headlamps\"\n```",
+    "zh": "```mermaid\ntreeView-beta\n  \"自驾后备箱\"\n    \"保温箱\"\n      \"冰镇气泡水\"\n      \"切块水果\"\n    \"露营箱\"\n      \"折叠椅\"\n      \"头灯与充电宝\"\n```"
+  },
+  {
+    "id": "diagram-cynefin",
+    "tag": "cynefin-beta",
+    "diagramGroup": "analysis",
+    "en": "<card title=\"Craft Stall Triage\" subtitle=\"Weekend street market\">\n```mermaid\ncynefin-beta\n  clear\n    \"Restock gift bags\"\n  complicated\n    \"Rebalance card reader Wi-Fi\"\n  complex\n    \"Lunchtime crowd taste shift\"\n  chaotic\n    \"Sudden gust lifts canopy\"\n```\n</card>",
+    "zh": "<card title=\"市集摊位状况分类\" subtitle=\"周末手作市集\">\n```mermaid\ncynefin-beta\n  clear\n    \"补充手提袋和价签\"\n  complicated\n    \"排查收款扫码网络\"\n  complex\n    \"午后客群偏好变化\"\n  chaotic\n    \"突发大风掀起雨棚\"\n```\n</card>"
+  },
+  {
+    "id": "diagram-wardley",
+    "tag": "wardley-beta",
+    "diagramGroup": "analysis",
+    "en": "<card title=\"Neighborhood Bike Shop\" subtitle=\"Build vs buy evolution\">\n```mermaid\nwardley-beta\n  evolution Novel -> Custom -> Product -> Commodity\n  anchor SmoothRide [0.94, 0.52]\n  component CustomFit [0.70, 0.36] label [-28, -10] (build)\n  component StandardTubes [0.24, 0.85] label [-34, -10] (market)\n  SmoothRide -> CustomFit\n  CustomFit -> StandardTubes\n```\n</card>",
+    "zh": "<card title=\"社区单车维修店地图\" subtitle=\"自建与外采演化\">\n```mermaid\nwardley-beta\n  evolution \"尝鲜\" -> \"定制\" -> \"标准品\" -> \"通用件\"\n  anchor \"骑行体验\" [0.94, 0.52]\n  component \"个性化调车\" [0.70, 0.36] label [-30, -10] (build)\n  component \"标准内胎\" [0.24, 0.85] label [-26, -10] (market)\n  \"骑行体验\" -> \"个性化调车\"\n  \"个性化调车\" -> \"标准内胎\"\n```\n</card>"
+  },
+  {
+    "id": "diagram-railroad",
+    "tag": "railroad-beta",
+    "diagramGroup": "analysis",
+    "en": "```mermaid\nrailroad-beta\n  title Interval Run Shorthand\n  Set = sequence(nonterminal(\"Reps\"), terminal(\"x\"), nonterminal(\"Dist\"), choice(terminal(\"m\"), terminal(\"min\")));\n```",
+    "zh": "```mermaid\nrailroad-beta\n  title 间歇跑简写格式\n  Set = sequence(nonterminal(\"组数\"), terminal(\"x\"), nonterminal(\"时长或距离\"), choice(terminal(\"米\"), terminal(\"分钟\")));\n```"
+  }
+]

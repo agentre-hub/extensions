@@ -19,11 +19,18 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: database/pnpm-lock.yaml
-      - name: Install database test dependencies
-        working-directory: database
-        run: pnpm install --frozen-lockfile
+          cache-dependency-path: "*/pnpm-lock.yaml"
+      - name: Install plugin dependencies
+        run: |
+          for dir in database cards; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
       - name: Run unit tests
         run: node --test
       - name: Validate repository manifests and catalog
         run: node scripts/check.mjs
+      - name: Typecheck, test and rebuild the UI plugin
+        working-directory: cards
+        run: pnpm typecheck && pnpm test && pnpm build
+      - name: Committed UI builds match their sources
+        run: git diff --exit-code

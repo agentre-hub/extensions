@@ -391,6 +391,67 @@
         ],
         "placement": "session"
       }
+    },
+    {
+      "id": "cards",
+      "kind": "plugin",
+      "name": "cards",
+      "display_name": "卡片与流程图",
+      "description": "把 <card> 显示成可交互的卡片（当场计算、表单、图表、多图），把 mermaid 代码块画成流程图、时序图等图示",
+      "version": "0.1.0",
+      "publisher": "Agentre",
+      "categories": [
+        "collab"
+      ],
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iIzdDM0FFRCIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjE2IiByeD0iMi41IiAvPgogICAgPHBhdGggZD0iTTMgOWgxOCIgLz4KICAgIDxwYXRoIGQ9Ik03LjUgMTMuNWg0LjUiIC8+CiAgICA8cGF0aCBkPSJNNy41IDE2LjVoOSIgLz4KICAgIDxjaXJjbGUgY3g9IjE2LjUiIGN5PSIxMy41IiByPSIwLjgiIGZpbGw9IiNmZmYiIHN0cm9rZT0ibm9uZSIgLz4KICA8L2c+Cjwvc3ZnPgo=",
+      "path": "cards",
+      "manifest": {
+        "display_name": "卡片与流程图",
+        "publisher": "Agentre",
+        "categories": [
+          "collab"
+        ],
+        "placement": "session",
+        "skills": [
+          "cards"
+        ],
+        "ui": {
+          "api": 1,
+          "entry": {
+            "path": "ui/index.html",
+            "sha256": "33fafbcf99fb629bc10747811a9f55623a710c13d82587c8f2a7038dbf65365c",
+            "size": 701649
+          },
+          "assets": [
+            {
+              "path": "ui/mermaid.min.js",
+              "sha256": "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820",
+              "size": 5757583
+            }
+          ],
+          "claims": [
+            {
+              "placement": "fence",
+              "name": "mermaid"
+            },
+            {
+              "placement": "fence",
+              "name": "mmd"
+            },
+            {
+              "placement": "tag",
+              "name": "card"
+            }
+          ],
+          "actions": [
+            "draft",
+            "expand",
+            "message",
+            "open-link",
+            "remote-images"
+          ]
+        }
+      }
     }
   ],
   "apps": [

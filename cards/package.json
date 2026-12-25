@@ -1,0 +1,32 @@
+{
+  "name": "agentre-plugin-cards",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agentre 官方卡片与流程图界面插件",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs && vitest run --config scripts/vitest.config.mjs",
+    "test:e2e": "node ../scripts/ui-e2e/run.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "simple-intelligent-ui": "0.6.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.2",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.28.2",
+    "happy-dom": "20.11.2",
+    "typescript": "5.9.3",
+    "vitest": "4.1.1"
+  }
+}

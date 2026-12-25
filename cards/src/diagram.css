@@ -1,0 +1,44 @@
+/* 对话里单独一段流程图的样式；颜色变量与卡片内的流程图共用，见 cards.css。 */
+
+.agentre-diagram-root {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.agentre-diagram-root .siu-mmd {
+  max-width: 100%;
+}
+
+.agentre-diagram-root .siu-mmd-stage > svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.agentre-diagram-root .siu-mmd-viewer .siu-mmd-viewer-card,
+.siu-mmd-viewer .siu-mmd-viewer-card {
+  max-width: calc(100vw - 32px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentre-diagram-root *,
+  .agentre-diagram-root *::before,
+  .agentre-diagram-root *::after,
+  .siu-mmd-viewer *,
+  .siu-mmd-viewer *::before,
+  .siu-mmd-viewer *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.agentre-diagram-root[data-reduced-motion="true"] *,
+.agentre-diagram-root[data-reduced-motion="true"] *::before,
+.agentre-diagram-root[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

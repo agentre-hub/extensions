@@ -6,7 +6,8 @@
     { "id": "github", "path": "github" },
     { "id": "linear", "path": "linear" },
     { "id": "browser", "path": "browser" },
-    { "id": "database", "path": "database" }
+    { "id": "database", "path": "database" },
+    { "id": "cards", "path": "cards" }
   ],
   "apps": [
     { "id": "status-panel", "path": "status-panel" }
