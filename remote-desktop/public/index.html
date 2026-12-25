@@ -5,9 +5,73 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>远程桌面</title>
+    <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./main.js"></script>
   </head>
   <body>
-    <p id="status" role="status"></p>
+    <main id="stage">
+      <div id="screen"></div>
+      <p id="screen-help" hidden></p>
+      <div id="connecting" class="notice" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <p id="connecting-text"></p>
+      </div>
+      <div id="reconnecting" class="pill" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span role="status" data-text="status.reconnecting"></span>
+        <button type="button" id="retry-now" data-text="action.retryNow"></button>
+      </div>
+      <div id="failure" class="notice" role="alert" hidden>
+        <h1 id="failure-title"></h1>
+        <p id="failure-hint"></p>
+        <button type="button" id="retry" class="primary" data-text="action.retry"></button>
+      </div>
+    </main>
+    <div id="toolbar" role="toolbar" data-label="toolbar.label">
+      <button type="button" id="fit" aria-pressed="true" data-label="toolbar.fit">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" /><rect x="8" y="9" width="8" height="6" rx="1" /></svg>
+        <span data-text="toolbar.fit"></span>
+      </button>
+      <button type="button" id="clipboard" aria-expanded="false" aria-haspopup="dialog" data-label="toolbar.clipboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H6v15h12V5h-2" /><rect x="8.5" y="3" width="7" height="4" rx="1" /><path d="M9 12h6M9 16h4" /></svg>
+        <span data-text="toolbar.clipboard"></span>
+      </button>
+      <button type="button" id="combos" aria-expanded="false" aria-haspopup="menu" data-label="toolbar.combos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" /></svg>
+        <span data-text="toolbar.combos"></span>
+      </button>
+      <button type="button" id="view-only" aria-pressed="false" data-label="toolbar.viewOnly">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2.5" /></svg>
+        <span data-text="toolbar.viewOnly"></span>
+      </button>
+      <button type="button" id="fullscreen" aria-pressed="false" data-label="toolbar.fullscreen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6" /></svg>
+        <span data-text="toolbar.fullscreen"></span>
+      </button>
+      <p id="keyboard"><span id="keyboard-owner"></span> <span id="keyboard-release"></span></p>
+    </div>
+    <div id="combos-menu" class="popup" role="menu" data-label="combos.label" hidden></div>
+    <div id="clipboard-panel" class="popup" role="dialog" aria-labelledby="clipboard-title" hidden>
+      <header>
+        <h2 id="clipboard-title" data-text="toolbar.clipboard"></h2>
+        <button type="button" id="close" data-label="clipboard.close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+      <label for="outgoing" data-text="clipboard.outgoing"></label>
+      <textarea id="outgoing" rows="3" spellcheck="false" data-first></textarea>
+      <div class="actions">
+        <button type="button" id="send" class="primary" data-text="clipboard.send"></button>
+        <button type="button" id="type" data-text="clipboard.type"></button>
+      </div>
+      <label for="incoming" data-text="clipboard.incoming"></label>
+      <textarea id="incoming" rows="2" readonly></textarea>
+      <div class="actions">
+        <button type="button" id="copy" data-text="clipboard.copy"></button>
+      </div>
+      <label class="check"><input type="checkbox" id="sync" aria-describedby="sync-hint" /> <span data-text="clipboard.sync"></span></label>
+      <p id="sync-hint"></p>
+      <p id="clipboard-note" role="status"></p>
+    </div>
   </body>
 </html>

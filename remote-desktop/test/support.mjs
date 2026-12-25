@@ -79,11 +79,12 @@ const u32 = (n) => {
 };
 const withReason = (text) => Buffer.concat([u32(Buffer.byteLength(text)), Buffer.from(text)]);
 
-export const SERVER_INIT = Buffer.concat([
-  Buffer.from([0x07, 0x80, 0x04, 0x38]), // 1920×1080
+const serverInit = (width, height) => Buffer.concat([
+  Buffer.from([width >> 8, width & 255, height >> 8, height & 255]),
   Buffer.from([32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]),
   withReason('fake desktop'),
 ]);
+export const SERVER_INIT = serverInit(1920, 1080);
 
 /**
  * 假 VNC 服务器。types 是它提供的验证方式，password 不为空时按它核对应答；
@@ -91,7 +92,7 @@ export const SERVER_INIT = Buffer.concat([
  */
 export async function startFakeVnc({
   version = '003.008', types = [1], password = '', refuse = '', silent = false,
-  dropAt = '', result, session = async () => {},
+  dropAt = '', result, size = [1920, 1080], session = async () => {},
 } = {}) {
   const state = { connections: 0, open: 0, clientVersion: '', chosen: 0, clientInit: null, sockets: [] };
   const server = net.createServer((socket) => {
@@ -142,7 +143,7 @@ export async function startFakeVnc({
       socket.write(u32(0));
     }
     state.clientInit = await reader.read(1);
-    socket.write(SERVER_INIT);
+    socket.write(serverInit(...size));
     await session(socket, reader);
   }
 

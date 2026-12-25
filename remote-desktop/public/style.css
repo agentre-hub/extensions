@@ -1,0 +1,114 @@
+/* 颜色取自 Agentre 的变量，内嵌时由宿主写在根元素上；它没给的背景与边框在这里定。 */
+:root {
+  color-scheme: light dark;
+  --foreground: #18181b;
+  --muted-foreground: #65656d;
+  --primary: #3b6896;
+  --primary-soft: #eef4fa;
+  --surface: #ffffff;
+  --line: #e4e4e7;
+  --on-primary: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --foreground: #e8e8e9;
+    --muted-foreground: #909399;
+    --primary: #5b8dbf;
+    --primary-soft: #1a2738;
+    --surface: #202122;
+    --line: #2d2e31;
+    --on-primary: #0a1420;
+  }
+}
+:root[data-theme="dark"] {
+  --surface: #202122;
+  --line: #2d2e31;
+  --on-primary: #0a1420;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #000;
+  color: var(--foreground);
+  font: 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+button, textarea { font: inherit; color: inherit; }
+svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* ---------- 画面 ---------- */
+#stage { position: relative; flex: 1; min-height: 0; background: #000; }
+#screen, .layer { position: absolute; inset: 0; }
+/* 第一帧到之前先藏着：下面还留着断线前的画面。 */
+.layer[data-waiting] { visibility: hidden; }
+.kept { display: flex; overflow: auto; }
+.kept canvas { margin: auto; width: 100%; height: 100%; object-fit: contain; }
+[data-actual-size] .kept canvas { width: auto; height: auto; flex: none; }
+#stage[data-lost] .kept { filter: grayscale(1) brightness(.6); }
+#stage canvas:focus-visible { outline: none; }
+#stage[data-controlling]::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--primary); pointer-events: none; }
+/* 滚轮归远端用，系统自动隐藏的滚动条在这里等于没有。 */
+#screen ::-webkit-scrollbar { width: 12px; height: 12px; background: #1c1c1f; }
+#screen ::-webkit-scrollbar-thumb { background: #6b6b73; border: 3px solid #1c1c1f; border-radius: 6px; }
+#screen ::-webkit-scrollbar-corner { background: #1c1c1f; }
+
+/* ---------- 提示 ---------- */
+.notice, .pill { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--surface); border-radius: 8px; }
+.notice { display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: min(340px, calc(100% - 24px)); padding: 16px 20px; text-align: center; overflow-wrap: anywhere; }
+.notice h1 { font-size: 13px; font-weight: 600; }
+.notice p { color: var(--muted-foreground); }
+.notice p:empty { display: none; }
+#connecting { flex-direction: row; padding: 8px 12px; }
+.pill { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 6px 6px 6px 12px; }
+.spinner { flex: none; width: 14px; height: 14px; border: 2px solid var(--muted-foreground); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* ---------- 按钮 ---------- */
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; white-space: nowrap; cursor: pointer; }
+button:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--primary-soft); color: var(--primary); }
+button.primary { padding: 0 12px; background: var(--primary); color: var(--on-primary); }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
+button.primary:focus-visible { outline-color: var(--foreground); }
+.pill button { font-weight: 600; }
+
+/* ---------- 工具条 ---------- */
+#toolbar { display: flex; align-items: center; gap: 2px; min-height: 36px; padding: 4px 6px; border-top: 1px solid var(--line); background: var(--surface); }
+#keyboard { min-width: 0; margin-left: auto; padding: 0 4px; overflow: hidden; color: var(--muted-foreground); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+#keyboard[data-remote] { color: var(--primary); }
+@container (max-width: 600px) {
+  /* 只留图标；文字仍给读屏，悬停有提示。 */
+  #toolbar button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container (max-width: 340px) {
+  #keyboard[data-remote] #keyboard-owner { display: none; }
+}
+
+/* ---------- 浮层 ---------- */
+.popup { position: absolute; bottom: 44px; left: 8px; z-index: 1; max-width: calc(100% - 16px); max-height: calc(100% - 56px); overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
+#combos-menu { display: grid; min-width: 160px; }
+#combos-menu button { justify-content: flex-start; }
+#clipboard-panel { display: grid; gap: 8px; width: 340px; padding: 8px 12px 12px; }
+#clipboard-panel header { display: flex; align-items: center; justify-content: space-between; margin-right: -4px; }
+#clipboard-panel h2 { font-size: 13px; font-weight: 600; }
+#clipboard-panel textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: none; resize: vertical; }
+#clipboard-panel p { color: var(--muted-foreground); }
+#clipboard-note:empty { display: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.check { display: flex; align-items: center; gap: 6px; }
+.check input { accent-color: var(--primary); margin: 0; }
+@media (pointer: coarse) {
+  button { min-width: 40px; min-height: 40px; }
+  .popup { bottom: 56px; max-height: calc(100% - 68px); }
+  /* 小于 16px 时 iOS 聚焦会放大页面。 */
+  textarea { font-size: 16px; }
+}

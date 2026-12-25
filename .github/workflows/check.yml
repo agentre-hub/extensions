@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: "*/pnpm-lock.yaml"
       - name: Install plugin dependencies
         run: |
-          for dir in database cards; do
+          for dir in database cards remote-desktop; do
             (cd "$dir" && pnpm install --frozen-lockfile)
           done
       - name: Run unit tests
@@ -32,5 +32,8 @@ jobs:
       - name: Typecheck, test and rebuild the UI plugin
         working-directory: cards
         run: pnpm typecheck && pnpm test && pnpm build
+      - name: Rebuild the remote desktop page
+        working-directory: remote-desktop
+        run: pnpm build
       - name: Committed UI builds match their sources
         run: git diff --exit-code

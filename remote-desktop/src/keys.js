@@ -1,0 +1,49 @@
+// 发给远端的按键：X11 keysym 与 KeyboardEvent.code。
+
+const CTRL = [0xffe3, 'ControlLeft'];
+const ALT = [0xffe9, 'AltLeft'];
+const SHIFT = [0xffe1, 'ShiftLeft'];
+const SUPER = [0xffeb, 'MetaLeft'];
+const TAB = 0xff09;
+const RETURN = 0xff0d;
+
+/** 浏览器或系统会先拿走、从键盘发不到远端的组合键。 */
+export const COMBOS = [
+  { label: 'Ctrl+Alt+Del', keys: [CTRL, ALT, [0xffff, 'Delete']] },
+  { label: 'Alt+Tab', keys: [ALT, [TAB, 'Tab']] },
+  { label: 'Alt+F4', keys: [ALT, [0xffc1, 'F4']] },
+  { label: 'Win', keys: [SUPER] },
+  { label: 'Ctrl+W', keys: [CTRL, [0x77, 'KeyW']] },
+  { label: 'Ctrl+T', keys: [CTRL, [0x74, 'KeyT']] },
+  { label: 'Ctrl+N', keys: [CTRL, [0x6e, 'KeyN']] },
+  // 键盘上的这一组用来交还焦点。
+  { label: 'Shift+Esc', keys: [SHIFT, [0xff1b, 'Escape']] },
+];
+
+/** @param {(keysym: number, code: string, down: boolean) => void} sendKey */
+export function pressCombo(sendKey, keys) {
+  for (const [keysym, code] of keys) sendKey(keysym, code, true);
+  for (const [keysym, code] of [...keys].reverse()) sendKey(keysym, code, false);
+}
+
+function keysymOf(char) {
+  if (char === '\n') return RETURN;
+  if (char === '\t') return TAB;
+  const codePoint = char.codePointAt(0);
+  // Latin-1 与 keysym 同值，其余字符加上 Unicode 标记。
+  return codePoint <= 0xff ? codePoint : 0x01000000 + codePoint;
+}
+
+/**
+ * 把文字逐个当作按键发出；返回是否全部发完。
+ * @param {string} text
+ * @param {{ sendKey: (keysym: number) => void, pause: () => Promise<void>, isActive: () => boolean }} io
+ */
+export async function typeText(text, { sendKey, pause, isActive }) {
+  for (const char of text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')) {
+    if (!isActive()) return false;
+    sendKey(keysymOf(char));
+    await pause();
+  }
+  return true;
+}

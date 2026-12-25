@@ -1,0 +1,23 @@
+{
+  "name": "agentre-app-remote-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agentre 官方远程桌面应用（VNC）",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@novnc/novnc": "1.7.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.62.1"
+  }
+}
