@@ -9,6 +9,9 @@ import { createClipboardSync, decodeRemoteText } from './clipboard-sync.js';
 import { createDesktop } from './desktop.js';
 import { COMBOS } from './keys.js';
 import { MESSAGES, pickLocale } from './messages.js';
+import { createSoftKeyboard } from './soft-keyboard.js';
+import { createTouchBar, keepFocus } from './touch-bar.js';
+import { createTouchScreen } from './touch-screen.js';
 
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
@@ -33,7 +36,15 @@ const desktop = createDesktop({
   socketUrl: socketUrl.href,
   onChange(next) {
     if (next.controlling && !state.controlling) sync.pictureFocused();
+    const wasLive = state.live;
     state = next;
+    if (wasLive && !next.live) {
+      touchScreen.cancel();
+      touchBar.connectionLost();
+    } else if (!wasLive && next.live) {
+      touchBar.connectionRestored();
+    }
+    if (wasLive !== next.live) touchScreen.refresh();
     render();
   },
   onClipboard(raw) {
@@ -43,6 +54,7 @@ const desktop = createDesktop({
     render();
   },
   onCanvas(canvas) {
+    touchScreen.watch(canvas);
     canvas.setAttribute('role', 'application');
     canvas.setAttribute('aria-describedby', 'screen-help');
     canvas.setAttribute('aria-label', text('screen.label'));
@@ -73,6 +85,71 @@ window.addEventListener('keydown', (event) => {
   closePopups();
   releaseKeyboard();
 }, { capture: true });
+
+// ---------- 触屏 ----------
+
+const coarse = window.matchMedia('(pointer: coarse)');
+const canOperate = () => state.live && !state.viewOnly;
+
+const touchBar = createTouchBar({ bar: $('touch-keys'), input: $('soft-input'), desktop, canOperate });
+const touchScreen = createTouchScreen({
+  screen: $('screen'),
+  desktop,
+  canOperate,
+  onZoom(zoom) {
+    if (coarse.matches) $('fit').setAttribute('aria-pressed', String(zoom === 1));
+  },
+  onTouched() {
+    if (!wasAway) return;
+    wasAway = false;
+    // 内嵌框没有焦点时读不了剪贴板。
+    window.focus();
+    sync.pictureFocused();
+  },
+});
+/** 离开过这个页面：本机剪贴板可能变过。触屏上画面不接焦点，靠这个判断。 */
+let wasAway = true;
+window.addEventListener('blur', () => { wasAway = true; });
+
+const softKeyboard = createSoftKeyboard({
+  input: $('soft-input'),
+  embedded: host.embedded,
+  onChange(open) {
+    $('soft-keyboard').setAttribute('aria-pressed', String(open));
+    root.toggleAttribute('data-typing', open);
+  },
+});
+keepFocus($('soft-keyboard'));
+$('soft-keyboard').addEventListener('click', softKeyboard.toggle);
+
+for (const [id, direct] of [['trackpad', false], ['direct', true]]) {
+  keepFocus($(id));
+  $(id).addEventListener('click', () => {
+    $('trackpad').setAttribute('aria-pressed', String(!direct));
+    $('direct').setAttribute('aria-pressed', String(direct));
+    touchScreen.setDirect(direct);
+  });
+}
+
+/** 不再操作远端之前，把按着的键和拖着的东西都松开。 */
+function letGo() {
+  touchScreen.cancel();
+  touchBar.releaseAll();
+}
+
+function applyPointerKind() {
+  const touch = coarse.matches;
+  root.toggleAttribute('data-touch', touch);
+  $('touch-tools').hidden = !touch;
+  $('touch-keys').hidden = !touch;
+  letGo();
+  softKeyboard.setEnabled(touch);
+  // 触屏上的原始大小由放大实现，noVNC 那边一直是适应窗口。
+  desktop.setFit(touch || $('fit').getAttribute('aria-pressed') === 'true');
+  touchScreen.setEnabled(touch);
+  render();
+}
+coarse.addEventListener('change', applyPointerKind);
 
 // ---------- 浮层：组合键菜单与剪贴板面板 ----------
 
@@ -183,8 +260,18 @@ function toggle(button, onChange) {
     onChange(on);
   });
 }
-toggle($('fit'), desktop.setFit);
-toggle($('view-only'), desktop.setViewOnly);
+toggle($('fit'), (on) => {
+  if (!coarse.matches) desktop.setFit(on);
+  else if (on) touchScreen.fit();
+  else touchScreen.actualSize();
+});
+toggle($('view-only'), (on) => {
+  if (on) {
+    letGo();
+    softKeyboard.close();
+  }
+  desktop.setViewOnly(on);
+});
 
 const fullscreen = $('fullscreen');
 fullscreen.hidden = !document.fullscreenEnabled;
@@ -235,12 +322,14 @@ function render() {
     setText($('failure-hint'), hint in messages ? text(hint, { target, methods: loss.methods.join(', ') }) : '');
   }
 
-  setText($('screen-help'), viewOnly ? text('screen.viewOnly') : text('screen.help', { release: RELEASE_KEYS }));
+  setText($('screen-help'), viewOnly ? text('screen.viewOnly') : text(coarse.matches ? 'screen.touchHelp' : 'screen.help', { release: RELEASE_KEYS }));
   setText($('keyboard-owner'), text(viewOnly ? 'keyboard.viewOnly' : controlling ? 'keyboard.remote' : 'keyboard.local'));
   setText($('keyboard-release'), controlling ? text('keyboard.release', { release: RELEASE_KEYS }) : '');
   $('keyboard').toggleAttribute('data-remote', controlling);
 
-  const canSend = live && !viewOnly;
+  const canSend = canOperate();
+  for (const id of ['trackpad', 'direct', 'soft-keyboard']) $(id).disabled = !canSend;
+  touchBar.update({ enabled: canSend, locked: text('keys.locked') });
   $('combos').disabled = !canSend;
   $('clipboard').disabled = !live && $('clipboard-panel').hidden;
   const hasOutgoing = $('outgoing').value !== '';
@@ -261,7 +350,9 @@ $('outgoing').addEventListener('input', () => {
 
 let panelVisible = true;
 function updateVisible() {
-  desktop.setVisible(panelVisible && document.visibilityState === 'visible');
+  const visible = panelVisible && document.visibilityState === 'visible';
+  if (!visible) letGo();
+  desktop.setVisible(visible);
 }
 document.addEventListener('visibilitychange', updateVisible);
 host.subscribe({
@@ -277,7 +368,8 @@ host.subscribe({
   },
 });
 
-render();
+root.toggleAttribute('data-embedded', host.embedded);
+applyPointerKind();
 updateVisible();
 desktop.connect();
 fetch('./api/target').then((res) => res.json()).then(({ host: name, port }) => {

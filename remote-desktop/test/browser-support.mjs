@@ -1,10 +1,17 @@
-// 真浏览器测试的夹具：会画画面的假桌面，照 Agentre 的做法写入凭据的转发，与跨源内嵌的宿主页。
+// 真浏览器测试的夹具。用本机已有的 Chromium 或 Chrome；REMOTE_DESKTOP_BROWSER=webkit 换成 WebKit。
+// 没有浏览器时跳过，CI 上则算失败。
+//
+// 这里有：会画画面的假桌面，照 Agentre 的做法写入凭据的转发，与跨源内嵌的宿主页。
 
+import assert from 'node:assert/strict';
 import http from 'node:http';
 import net from 'node:net';
+import test from 'node:test';
 import zlib from 'node:zlib';
 
-import { ACCESS_KEY, startFakeVnc } from './support.mjs';
+import { chromium, webkit } from 'playwright-core';
+
+import { ACCESS_KEY, startApp, startFakeVnc, until } from './support.mjs';
 
 export const WIDTH = 640;
 export const HEIGHT = 400;
@@ -151,7 +158,7 @@ export async function startForward(appPort) {
 
 /** 宿主页：与应用不同源，把应用放进内嵌框，权限与沙箱照 Agentre 的写法；onLoad 是页面一加载完就发的消息。 */
 export async function startHostPage(appUrl, onLoad = []) {
-  const html = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fafafa}iframe{border:0;display:block;width:470px;height:660px}</style>
+  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{margin:0;background:#fafafa}iframe{border:0;display:block;width:470px;height:660px}</style>
 <textarea id="composer"></textarea>
 <iframe src="${appUrl}" title="远程桌面" allow="clipboard-read; clipboard-write; fullscreen" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe>
 <script>
@@ -170,3 +177,84 @@ frame.addEventListener('load', () => { for (const [method, params] of ${JSON.str
     },
   };
 }
+
+// ---------- 打开页面 ----------
+
+export const WEBKIT = process.env.REMOTE_DESKTOP_BROWSER === 'webkit';
+
+async function launch() {
+  if (WEBKIT) return webkit.launch();
+  // 默认参数会藏掉滚动条
+  const options = { ignoreDefaultArgs: ['--hide-scrollbars'] };
+  try {
+    return await chromium.launch(options);
+  } catch {
+    return chromium.launch({ ...options, channel: 'chrome' });
+  }
+}
+/** 用到时才启动：node --test 也会单独执行这个文件。没有浏览器时是 null，CI 里直接报错。 */
+let browser;
+const getBrowser = () => {
+  browser ??= launch().catch((err) => {
+    if (process.env.CI) throw err;
+    return null;
+  });
+  return browser;
+};
+test.after(async () => (await browser)?.close());
+
+/** 打开一个连着假桌面的页面；embedded 时放在跨源的宿主页里。 */
+export async function open(t, { desktop: opts, env = {}, embedded = false, size = { width: 470, height: 640 }, context: contextOpts = {}, sync = false, before, onLoad } = {}) {
+  const desktop = await startDesktop(opts);
+  const app = await startApp({ VNC_PORT: String(desktop.port), ...env }, { connectMs: 1000 });
+  const forward = await startForward(app.port);
+  const url = `http://localhost:${forward.port}/`;
+  const host = embedded ? await startHostPage(url, onLoad) : null;
+  const context = await (await getBrowser()).newContext({ viewport: embedded ? { width: 700, height: 800 } : size, locale: 'zh-CN', ...contextOpts });
+  if (sync) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const page = await context.newPage();
+  const problems = [];
+  // WebKit 截图时 Playwright 会往页面里塞样式，那一条 CSP 报错不是我们的
+  let capturing = false;
+  const capture = async (options) => {
+    capturing = true;
+    const png = await page.screenshot(options);
+    capturing = false;
+    return png;
+  };
+  page.on('pageerror', (err) => problems.push(String(err)));
+  page.on('console', (m) => { if (!capturing && /Content Security Policy|Refused to/.test(m.text())) problems.push(m.text()); });
+  t.after(async () => {
+    await context.close();
+    await host?.close();
+    await forward.close();
+    await app.close();
+    await desktop.close();
+    assert.deepEqual(problems, []);
+  });
+  await before?.({ page, desktop });
+  await page.goto(host ? host.url : url);
+  const ui = host ? page.frameLocator('iframe') : page;
+  const frame = host ? page.frames().find((f) => f.url().startsWith(url)) : page.mainFrame();
+  return { desktop, app, page, ui, frame, capture, screen: ui.getByRole('application') };
+}
+
+/** 画面中心此刻在屏幕上的颜色。 */
+async function centre(ctx) {
+  const box = await ctx.ui.locator('#stage').boundingBox();
+  const png = await ctx.capture({ clip: { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) - 60, width: 1, height: 1 } });
+  return ctx.frame.evaluate(async (b64) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+    const canvas = new OffscreenCanvas(1, 1);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    return [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, png.toString('base64'));
+}
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 14);
+export const shows = (ctx, color) => until(async () => near(await centre(ctx), color), `画面变成 ${color}`);
+export const live = async (ctx) => { await ctx.screen.waitFor(); await shows(ctx, ctx.desktop.state.color); };
+export const keyEvents = (ctx) => ctx.desktop.state.keys.map(([k, down]) => `${k.toString(16)}${down ? '↓' : '↑'}`);
+export const run = (name, fn) => test(name, { timeout: 60_000 }, async (t) => {
+  if (await getBrowser()) await fn(t);
+  else t.skip('没有可用的浏览器');
+});

@@ -43,6 +43,7 @@ export function createDesktop({ RFB, stage, socketUrl, onChange, onClipboard, on
   let loss = null;
   let viewOnly = false;
   let refocus = false;
+  let touch = false;
 
   const isControlling = () => live && !viewOnly && document.hasFocus() && document.activeElement === current.canvas;
   const notify = () => onChange({ live, hasPicture: live || still !== null, loss, viewOnly, controlling: isControlling() });
@@ -72,6 +73,7 @@ export function createDesktop({ RFB, stage, socketUrl, onChange, onClipboard, on
     rfb.showDotCursor = true;
     rfb.scaleViewport = fit;
     rfb.viewOnly = viewOnly;
+    rfb.focusOnClick = !touch;
     const canvas = layer.querySelector('canvas');
     canvas.tabIndex = 0;
     canvas.addEventListener('focus', notify);
@@ -130,9 +132,10 @@ export function createDesktop({ RFB, stage, socketUrl, onChange, onClipboard, on
     kept.append(canvas);
     layer.before(kept);
     kept.scrollTo(left, top);
-    return { layer: kept, scroller: { left, top } };
+    return { canvas, layer: kept, scroller: { left, top } };
   }
 
+  const typingPause = () => new Promise((resolve) => { setTimeout(resolve, TYPE_INTERVAL_MS); });
   const sendKey = (keysym, code, down) => current?.rfb.sendKey(keysym, code, down);
 
   window.addEventListener('focus', notify);
@@ -173,6 +176,28 @@ export function createDesktop({ RFB, stage, socketUrl, onChange, onClipboard, on
       notify();
     },
 
+    /** 触屏操作：点画面不再把焦点移过来，免得收起软键盘。 */
+    setTouch(next) {
+      touch = next;
+      if (current) current.rfb.focusOnClick = !touch;
+    },
+
+    /** 画面所在的层改了大小：立即重算，不等 noVNC 下一帧自己发现。 */
+    rescale() {
+      if (current) current.rfb.scaleViewport = fit;
+    },
+
+    /** 正在更新的画布；没连上时是 undefined。 */
+    get canvas() { return current?.canvas; },
+
+    /** 屏幕上看得见的那块画布，可能是断线前的最后一帧。 */
+    get shownCanvas() { return still?.canvas ?? current?.canvas; },
+
+    sendKey,
+
+    /** 逐字输入的间隔。 */
+    typingPause,
+
     focus: () => current?.canvas.focus({ preventScroll: true }),
     blur: () => current?.canvas.blur(),
     sendCombo: (keys) => pressCombo(sendKey, keys),
@@ -180,7 +205,7 @@ export function createDesktop({ RFB, stage, socketUrl, onChange, onClipboard, on
     /** 返回是否全部发完。 */
     typeText: (text) => typeText(text, {
       sendKey: (keysym) => sendKey(keysym),
-      pause: () => new Promise((resolve) => { setTimeout(resolve, TYPE_INTERVAL_MS); }),
+      pause: typingPause,
       isActive: () => live && !viewOnly,
     }),
 

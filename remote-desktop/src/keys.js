@@ -1,11 +1,28 @@
 // 发给远端的按键：X11 keysym 与 KeyboardEvent.code。
 
-const CTRL = [0xffe3, 'ControlLeft'];
-const ALT = [0xffe9, 'AltLeft'];
-const SHIFT = [0xffe1, 'ShiftLeft'];
-const SUPER = [0xffeb, 'MetaLeft'];
+export const CTRL = [0xffe3, 'ControlLeft'];
+export const ALT = [0xffe9, 'AltLeft'];
+export const SHIFT = [0xffe1, 'ShiftLeft'];
+export const SUPER = [0xffeb, 'MetaLeft'];
 const TAB = 0xff09;
 const RETURN = 0xff0d;
+
+/** KeyboardEvent.key 到 [keysym, code]：手机上用得到的那些。 */
+export const NAMED_KEYS = {
+  Escape: [0xff1b, 'Escape'],
+  Tab: [TAB, 'Tab'],
+  Enter: [RETURN, 'Enter'],
+  Backspace: [0xff08, 'Backspace'],
+  Delete: [0xffff, 'Delete'],
+  Home: [0xff50, 'Home'],
+  End: [0xff57, 'End'],
+  PageUp: [0xff55, 'PageUp'],
+  PageDown: [0xff56, 'PageDown'],
+  ArrowLeft: [0xff51, 'ArrowLeft'],
+  ArrowUp: [0xff52, 'ArrowUp'],
+  ArrowRight: [0xff53, 'ArrowRight'],
+  ArrowDown: [0xff54, 'ArrowDown'],
+};
 
 /** 浏览器或系统会先拿走、从键盘发不到远端的组合键。 */
 export const COMBOS = [

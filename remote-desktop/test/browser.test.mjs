@@ -1,87 +1,13 @@
-// 真浏览器里的行为。用本机已有的 Chromium；REMOTE_DESKTOP_BROWSER=webkit 换成 WebKit。
-// 没有浏览器时跳过，CI 上则算失败。
+// 真浏览器里的行为：鼠标与键盘。触屏见 touch.test.mjs，怎么选浏览器见 browser-support.mjs。
 
-import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { chromium, webkit } from 'playwright-core';
+import { sleep, until } from './support.mjs';
+import { HEIGHT, keyEvents, live, open, run, shows, WEBKIT, WIDTH } from './browser-support.mjs';
 
-import { startApp, sleep, until } from './support.mjs';
-import { HEIGHT, startDesktop, startForward, startHostPage, WIDTH } from './browser-support.mjs';
-
-const WEBKIT = process.env.REMOTE_DESKTOP_BROWSER === 'webkit';
 const RED = [200, 30, 30];
 const GREEN = [20, 160, 60];
 const BLUE = [30, 60, 200];
-
-async function launch() {
-  if (WEBKIT) return webkit.launch();
-  // 默认参数会藏掉滚动条
-  const options = { ignoreDefaultArgs: ['--hide-scrollbars'] };
-  try {
-    return await chromium.launch(options);
-  } catch {
-    return chromium.launch({ ...options, channel: 'chrome' });
-  }
-}
-const browser = await launch().catch((err) => {
-  if (process.env.CI) throw err;
-  return null;
-});
-test.after(() => browser?.close());
-
-/** 打开一个连着假桌面的页面；embedded 时放在跨源的宿主页里。 */
-async function open(t, { desktop: opts, env = {}, embedded = false, size = { width: 470, height: 640 }, context: contextOpts = {}, sync = false, before, onLoad } = {}) {
-  const desktop = await startDesktop(opts);
-  const app = await startApp({ VNC_PORT: String(desktop.port), ...env }, { connectMs: 1000 });
-  const forward = await startForward(app.port);
-  const url = `http://localhost:${forward.port}/`;
-  const host = embedded ? await startHostPage(url, onLoad) : null;
-  const context = await browser.newContext({ viewport: embedded ? { width: 700, height: 800 } : size, locale: 'zh-CN', ...contextOpts });
-  if (sync) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const page = await context.newPage();
-  const problems = [];
-  // WebKit 截图时 Playwright 会往页面里塞样式，那一条 CSP 报错不是我们的
-  let capturing = false;
-  const capture = async (options) => {
-    capturing = true;
-    const png = await page.screenshot(options);
-    capturing = false;
-    return png;
-  };
-  page.on('pageerror', (err) => problems.push(String(err)));
-  page.on('console', (m) => { if (!capturing && /Content Security Policy|Refused to/.test(m.text())) problems.push(m.text()); });
-  t.after(async () => {
-    await context.close();
-    await host?.close();
-    await forward.close();
-    await app.close();
-    await desktop.close();
-    assert.deepEqual(problems, []);
-  });
-  await before?.({ page, desktop });
-  await page.goto(host ? host.url : url);
-  const ui = host ? page.frameLocator('iframe') : page;
-  const frame = host ? page.frames().find((f) => f.url().startsWith(url)) : page.mainFrame();
-  return { desktop, app, page, ui, frame, capture, screen: ui.getByRole('application') };
-}
-
-/** 画面中心此刻在屏幕上的颜色。 */
-async function centre(ctx) {
-  const box = await ctx.ui.locator('#stage').boundingBox();
-  const png = await ctx.capture({ clip: { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) - 60, width: 1, height: 1 } });
-  return ctx.frame.evaluate(async (b64) => {
-    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
-    const canvas = new OffscreenCanvas(1, 1);
-    canvas.getContext('2d').drawImage(bitmap, 0, 0);
-    return [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3);
-  }, png.toString('base64'));
-}
-const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 14);
-const shows = (ctx, color) => until(async () => near(await centre(ctx), color), `画面变成 ${color}`);
-const live = async (ctx) => { await ctx.screen.waitFor(); await shows(ctx, ctx.desktop.state.color); };
-const keyEvents = (ctx) => ctx.desktop.state.keys.map(([k, down]) => `${k.toString(16)}${down ? '↓' : '↑'}`);
-const run = (name, fn) => test(name, { skip: browser ? false : '没有可用的浏览器', timeout: 60_000 }, fn);
 
 run('画面：适应窗口按比例缩放，原始大小可以滚动', async (t) => {
   const ctx = await open(t);
