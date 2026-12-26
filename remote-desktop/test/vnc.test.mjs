@@ -81,6 +81,8 @@ test('失败原因可以区分', async () => {
   assert.deepEqual(await outcome({ types: [1], result: 1 }), { code: 4007, error: 'rejected' });
   assert.deepEqual(await outcome({ version: '003.003', types: [30] }), { code: 4003, error: 'unsupported_security', methods: ['Apple Remote Desktop'] });
   assert.deepEqual(await outcome({ types: [19, 77] }, 'x'), { code: 4003, error: 'unsupported_security', methods: ['VeNCrypt', '77'] });
+  // macOS 屏幕共享一次报出好几种同名的方式，页面上只列一次
+  assert.deepEqual(await outcome({ types: [30, 33, 36, 35] }), { code: 4003, error: 'unsupported_security', methods: ['Apple Remote Desktop', 'Apple'] });
   assert.deepEqual(await outcome({ version: '000.000' }), { code: 4006, error: 'protocol_error' });
   assert.deepEqual(await outcome({ version: 'abc.def' }), { code: 4006, error: 'protocol_error' });
   assert.deepEqual(await outcome({ silent: true }), { code: 4006, error: 'protocol_error' });

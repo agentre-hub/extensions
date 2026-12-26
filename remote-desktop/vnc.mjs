@@ -88,7 +88,7 @@ function negotiateMinor(greeting) {
 function pickSecurity(offered, password) {
   if (offered.includes(SECURITY_NONE)) return SECURITY_NONE;
   if (!offered.includes(SECURITY_VNC)) {
-    throw new DesktopError('unsupported_security', { methods: offered.map((t) => SECURITY_NAMES[t] ?? String(t)) });
+    throw new DesktopError('unsupported_security', { methods: [...new Set(offered.map((t) => SECURITY_NAMES[t] ?? String(t)))] });
   }
   if (!password) throw new DesktopError('password_required');
   return SECURITY_VNC;
