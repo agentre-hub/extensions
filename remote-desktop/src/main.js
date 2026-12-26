@@ -64,7 +64,9 @@ const desktop = createDesktop({
 const sync = createClipboardSync({
   clipboard: navigator.clipboard,
   send(copied) {
+    if (!canOperate()) return false;
     if (!desktop.sendClipboard(copied)) note('clipboard.latinOnly');
+    return true;
   },
   onBlocked() {
     $('sync').checked = false;
@@ -100,7 +102,7 @@ const touchScreen = createTouchScreen({
     if (coarse.matches) $('fit').setAttribute('aria-pressed', String(zoom === 1));
   },
   onTouched() {
-    if (!wasAway) return;
+    if (!wasAway || !canOperate()) return;
     wasAway = false;
     // 内嵌框没有焦点时读不了剪贴板。
     window.focus();
@@ -221,9 +223,14 @@ function note(name) {
 $('send').addEventListener('click', () => {
   note(desktop.sendClipboard($('outgoing').value) ? 'clipboard.sent' : 'clipboard.latinOnly');
 });
+/** 正在逐字输入：再点一下会让两遍交错在一起。 */
+let typing = false;
 $('type').addEventListener('click', async () => {
+  if (typing) return;
+  typing = true;
   note('');
   if (await desktop.typeText($('outgoing').value)) note('clipboard.typed');
+  typing = false;
 });
 $('copy').addEventListener('click', async () => {
   const incoming = $('incoming');

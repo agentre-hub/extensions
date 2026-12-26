@@ -175,7 +175,7 @@ test('当作键盘输入：中文与表情按字符发，换行是回车；中�
 
 function sync(clipboard) {
   const log = { sent: [], blocked: 0 };
-  const it = createClipboardSync({ clipboard, send: (t) => log.sent.push(t), onBlocked: () => { log.blocked++; } });
+  const it = createClipboardSync({ clipboard, send: (t) => log.sent.push(t) > 0, onBlocked: () => { log.blocked++; } });
   return { it, log };
 }
 
@@ -241,6 +241,31 @@ test('关掉同步时，已经在读的那一次也不发', async () => {
   finish('late');
   await reading;
   assert.deepEqual(log.sent, ['first']);
+});
+
+test('等浏览器授权时又关掉：授权下来也不开、不读出去', async () => {
+  let grant;
+  const { it, log } = sync({ readText: () => new Promise((r) => { grant = r; }), writeText: async () => {} });
+  const enabling = it.enable();
+  it.disable();
+  grant('secret');
+  await enabling;
+  assert.deepEqual([it.enabled, log.sent], [false, []]);
+});
+
+test('此刻发不出去（断线、只看）的内容不算已经一致，能发时补上', async () => {
+  const sent = [];
+  let live = false;
+  const it = createClipboardSync({
+    clipboard: { readText: async () => 'local', writeText: async () => {} },
+    send: (text) => live && sent.push(text) > 0,
+    onBlocked: () => {},
+  });
+  await it.enable();
+  live = true;
+  await it.pictureFocused();
+  await it.pictureFocused();
+  assert.deepEqual(sent, ['local']);
 });
 
 // ---------- 宿主消息 ----------

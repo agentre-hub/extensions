@@ -330,6 +330,35 @@ run('中文：桌面不支持时说明并可当作键盘输入，支持时直接
   }
 });
 
+run('连点「当作键盘输入」只输一遍，不会两遍交错', async (t) => {
+  const ctx = await open(t);
+  await live(ctx);
+  await ctx.ui.getByRole('button', { name: '剪贴板' }).click();
+  await ctx.ui.getByRole('textbox', { name: '发到远端' }).fill('hello');
+  await ctx.ui.getByRole('button', { name: '当作键盘输入' }).dblclick();
+  await ctx.ui.getByText('已输入').waitFor();
+  await sleep(200);
+  assert.deepEqual(keyEvents(ctx).filter((k) => k.endsWith('↓')), ['68↓', '65↓', '6c↓', '6c↓', '6f↓']);
+});
+
+run('断线时打开自动同步：不说成「只支持拉丁字母」，连回来再点进画面就补上', async (t) => {
+  const ctx = await open(t, {
+    before: ({ page }) => page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => 'local text', writeText: async () => {} } })),
+  });
+  await live(ctx);
+  await ctx.ui.getByRole('button', { name: '剪贴板' }).click();
+  ctx.desktop.drop();
+  await ctx.ui.getByText('正在重新连接').waitFor();
+  await ctx.ui.getByRole('checkbox', { name: '自动同步' }).check();
+  await sleep(200);
+  assert.equal(await ctx.ui.getByText('只支持拉丁字母').isVisible(), false);
+  await ctx.page.keyboard.press('Escape');
+  await until(() => ctx.desktop.server.connections === 2, '重连');
+  await live(ctx);
+  await ctx.screen.click();
+  await until(() => ctx.desktop.state.cutTexts.includes('local text'), '补发');
+});
+
 run('浏览器没有剪贴板接口（http 访问）：同步不能开，粘贴框照用，复制退回选中', async (t) => {
   const ctx = await open(t, { before: ({ page }) => page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })) });
   await live(ctx);

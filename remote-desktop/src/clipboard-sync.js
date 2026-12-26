@@ -12,18 +12,20 @@ export function decodeRemoteText(text) {
 
 /**
  * 自动同步，默认关闭：开启前不读也不写本机剪贴板。
- * @param {{ clipboard?: Clipboard, send: (text: string) => void, onBlocked: () => void }} opts
- *   send 把文字交给远端剪贴板；onBlocked 在浏览器中途不让读写、同步已自动关闭时调用。
+ * @param {{ clipboard?: Clipboard, send: (text: string) => boolean, onBlocked: () => void }} opts
+ *   send 把文字交给远端剪贴板，此刻发不出去（断线、只看）时返回 false；onBlocked 在浏览器中途不让读写、同步已自动关闭时调用。
  */
 export function createClipboardSync({ clipboard, send, onBlocked }) {
   let enabled = false;
   /** 两边已经一致的内容，免得来回倒。 */
   let shared = null;
+  /** 最近一次还算数的开启；关掉就作废。 */
+  let enabling = null;
 
   const adopt = (text) => {
     if (text === '' || text === shared) return;
-    shared = text;
-    send(text);
+    // 没发出去的不算一致，下次回到画面时再发。
+    if (send(text)) shared = text;
   };
   const guarded = async (work) => {
     try {
@@ -38,21 +40,29 @@ export function createClipboardSync({ clipboard, send, onBlocked }) {
   return {
     get enabled() { return enabled; },
 
-    /** 要在用户点击里调用，浏览器才会询问权限。返回是否开起来了。 */
+    /**
+     * 要在用户点击里调用，浏览器才会询问权限。浏览器不让时返回 false；等授权的时候又被关掉的
+     * 不算不让。
+     */
     async enable() {
       if (!clipboard?.readText || !clipboard.writeText) return false;
+      const mine = {};
+      enabling = mine;
+      let text;
       try {
-        const text = await clipboard.readText();
-        enabled = true;
-        adopt(text);
+        text = await clipboard.readText();
       } catch {
-        return false;
+        return enabling !== mine;
       }
+      if (enabling !== mine) return true;
+      enabled = true;
+      adopt(text);
       return true;
     },
 
     disable() {
       enabled = false;
+      enabling = null;
       shared = null;
     },
 
