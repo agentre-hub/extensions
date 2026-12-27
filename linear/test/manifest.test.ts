@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PLUGIN_DIR = path.resolve(import.meta.dirname, "..");
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
 test("linear plugin.json 符合 Agent Plugins 1.0 与 Agentre 契约", () => {
@@ -45,7 +44,8 @@ test("linear mcp.json 指向远程 Streamable HTTP 服务且无本地代码", ()
       url: "https://mcp.linear.app/mcp",
     },
   });
-  assert.equal(fs.existsSync(path.join(PLUGIN_DIR, "server.mjs")), false);
+  assert.equal(fs.existsSync(path.join(PLUGIN_DIR, "src")), false);
+  assert.equal(fs.existsSync(path.join(PLUGIN_DIR, "dist")), false);
 });
 
 test("linear 提供带底色的 SVG 图标与中文说明文档", () => {
