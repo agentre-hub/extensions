@@ -11,7 +11,7 @@ export const UNTRUSTED_PAGE_NOTICE =
 
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:"]);
 
-const MODIFIER_BITS = {
+const MODIFIER_BITS: Record<string, number> = {
   alt: 1,
   control: 2,
   ctrl: 2,
@@ -21,7 +21,7 @@ const MODIFIER_BITS = {
   shift: 8,
 };
 
-const SPECIAL_KEYS = {
+const SPECIAL_KEYS: Record<string, { key: string; code: string; vk: number }> = {
   enter: { key: "Enter", code: "Enter", vk: 13 },
   tab: { key: "Tab", code: "Tab", vk: 9 },
   escape: { key: "Escape", code: "Escape", vk: 27 },
@@ -46,7 +46,7 @@ export function resolveChromeUserDataDir({
   platform = process.platform,
   homedir = os.homedir(),
   env = process.env,
-} = {}) {
+}: { platform?: NodeJS.Platform; homedir?: string; env?: NodeJS.ProcessEnv } = {}): string {
   const override = typeof env?.CHROME_USER_DATA === "string" ? env.CHROME_USER_DATA.trim() : "";
   if (override) return override;
 
@@ -63,13 +63,13 @@ export function resolveChromeUserDataDir({
 /**
  * 读取 Chrome 开启远程调试后写入的 DevToolsActivePort（第一行端口，第二行 WebSocket 路径）。
  */
-export function readDevToolsActivePort(userDataDir) {
+export function readDevToolsActivePort(userDataDir: string): { port: number; wsPath: string } {
   const filePath = path.join(userDataDir, "DevToolsActivePort");
-  let raw;
+  let raw: string;
   try {
     raw = fs.readFileSync(filePath, "utf8");
   } catch {
-    const err = new Error(formatConnectionGuide("MISSING_PORT_FILE"));
+    const err: NodeJS.ErrnoException = new Error(formatConnectionGuide("MISSING_PORT_FILE"));
     err.code = "MISSING_PORT_FILE";
     throw err;
   }
@@ -80,17 +80,25 @@ export function readDevToolsActivePort(userDataDir) {
   const port = Number.parseInt(lines[0] || "", 10);
   const wsPath = lines[1] || "";
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !wsPath.startsWith("/")) {
-    const err = new Error(formatConnectionGuide("INVALID_PORT_FILE"));
+    const err: NodeJS.ErrnoException = new Error(formatConnectionGuide("INVALID_PORT_FILE"));
     err.code = "INVALID_PORT_FILE";
     throw err;
   }
   return { port, wsPath };
 }
 
+export type ConnectionFailure =
+  | "MISSING_PORT_FILE"
+  | "INVALID_PORT_FILE"
+  | "DENIED"
+  | "REFUSED"
+  | "TIMEOUT"
+  | "UNKNOWN";
+
 /**
  * 将连接失败类别转换为明确的中文排查与开启步骤。
  */
-export function formatConnectionGuide(kind) {
+export function formatConnectionGuide(kind: ConnectionFailure): string {
   switch (kind) {
     case "MISSING_PORT_FILE":
     case "INVALID_PORT_FILE":
@@ -128,7 +136,7 @@ export function formatConnectionGuide(kind) {
 /**
  * 仅允许 http、https 与 about:blank，阻止访问本地文件、浏览器内部页或脚本伪协议。
  */
-export function validateNavigationUrl(rawUrl) {
+export function validateNavigationUrl(rawUrl: unknown): string {
   const input = typeof rawUrl === "string" ? rawUrl.trim() : "";
   if (!input) {
     throw new Error("缺少有效的目标地址 url。");
@@ -136,7 +144,7 @@ export function validateNavigationUrl(rawUrl) {
   if (input.toLowerCase() === "about:blank") {
     return "about:blank";
   }
-  let parsed;
+  let parsed: URL;
   try {
     parsed = new URL(input);
   } catch {
@@ -151,7 +159,11 @@ export function validateNavigationUrl(rawUrl) {
 /**
  * 按 UTF-8 字节数截断文本，避免在多字节字符中间截断导致乱码。
  */
-export function capUtf8Text(text, maxBytes = MAX_TEXT_BYTES, suffix = "\n...（内容超过 100 KB 上限，已截断）") {
+export function capUtf8Text(
+  text: unknown,
+  maxBytes = MAX_TEXT_BYTES,
+  suffix = "\n...（内容超过 100 KB 上限，已截断）",
+): { text: string; truncated: boolean } {
   const str = String(text ?? "");
   const totalBytes = Buffer.byteLength(str, "utf8");
   if (totalBytes <= maxBytes) {
@@ -171,10 +183,18 @@ export function capUtf8Text(text, maxBytes = MAX_TEXT_BYTES, suffix = "\n...（�
   };
 }
 
+export interface KeyChord {
+  key: string;
+  code?: string;
+  windowsVirtualKeyCode?: number;
+  modifiers: number;
+  text: string;
+}
+
 /**
  * 解析类似 "Control+a"、"Shift+Tab" 的组合键为 CDP dispatchKeyEvent 参数。
  */
-export function parseKeyChord(chord) {
+export function parseKeyChord(chord: unknown): KeyChord {
   const raw = typeof chord === "string" ? chord.trim() : "";
   if (!raw) throw new Error("缺少必填参数 key。");
   const parts = raw.split("+").map((p) => p.trim()).filter(Boolean);

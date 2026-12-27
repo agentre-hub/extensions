@@ -1,7 +1,7 @@
 // 本机浏览器插件 MCP stdio 入口。
 
-import { serve } from "./lib/mcp-stdio.mjs";
-import { createBrowserPlugin } from "./cdp.mjs";
+import { serve } from "../../lib/mcp-stdio.ts";
+import { createBrowserPlugin } from "./cdp.ts";
 
 const plugin = createBrowserPlugin({ env: process.env });
 

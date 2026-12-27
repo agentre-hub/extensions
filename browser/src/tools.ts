@@ -1,5 +1,8 @@
 // 本机浏览器插件的 11 个 MCP 工具定义与安全输出封装。
 
+import { errorInfo } from "../../lib/errors.ts";
+import type { Tool, ToolArgs } from "../../lib/mcp-stdio.ts";
+import type { AXNode, CdpClient, TabState } from "./cdp.ts";
 import {
   MAX_SCREENSHOT_BYTES,
   MAX_TEXT_BYTES,
@@ -7,44 +10,61 @@ import {
   capUtf8Text,
   parseKeyChord,
   validateNavigationUrl,
-} from "./profile.mjs";
+} from "./profile.ts";
+
+interface ToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
+export interface ToolResult {
+  isError?: boolean;
+  content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+}
+
+export interface BrowserTool extends Tool {
+  annotations: ToolAnnotations;
+  handler(args?: ToolArgs): Promise<ToolResult>;
+}
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
-const schema = (properties, required) => ({ type: "object", ...(required ? { required } : {}), properties });
-const str = (description) => ({ type: "string", description });
-const bool = (description) => ({ type: "boolean", description });
-const num = (description) => ({ type: "number", description });
-const errText = (msg) => ({ isError: true, content: [{ type: "text", text: String(msg || "操作失败，请重试。") }] });
+const schema = (properties: object, required?: string[]) => ({ type: "object", ...(required ? { required } : {}), properties });
+const str = (description: string) => ({ type: "string", description });
+const bool = (description: string) => ({ type: "boolean", description });
+const num = (description: string) => ({ type: "number", description });
+const errText = (msg: string): ToolResult => ({ isError: true, content: [{ type: "text", text: String(msg || "操作失败，请重试。") }] });
 
-function okJson(obj) {
+function okJson(obj: object): ToolResult {
   const raw = JSON.stringify(obj, null, 2);
   if (Buffer.byteLength(raw, "utf8") <= MAX_TEXT_BYTES) return { content: [{ type: "text", text: raw }] };
   const capped = capUtf8Text(raw, MAX_TEXT_BYTES - 256);
   return { content: [{ type: "text", text: JSON.stringify({ notice: UNTRUSTED_PAGE_NOTICE, truncated: true, preview: capped.text }, null, 2) }] };
 }
 
-function wrap(fn) {
+function wrap(fn: (args: ToolArgs) => Promise<ToolResult>): BrowserTool["handler"] {
   return async (args = {}) => {
     try { return await fn(args); }
-    catch (err) { return errText(err?.message || "浏览器操作失败，请检查 Chrome 远程调试状态后重试。"); }
+    catch (err) { return errText(errorInfo(err).message || "浏览器操作失败，请检查 Chrome 远程调试状态后重试。"); }
   };
 }
 
-function requireTargetId(args) {
+function requireTargetId(args: ToolArgs): string {
   const id = typeof args?.target_id === "string" ? args.target_id.trim() : "";
   if (!id) throw new Error("缺少必填参数 target_id，请先调用 list_tabs 获取目标标签页 ID。");
   return id;
 }
 
-function buildSnapshotTree(nodes, refs) {
+function buildSnapshotTree(nodes: AXNode[] | undefined, refs: Map<string, number>): string {
   refs.clear();
   const byId = new Map((nodes || []).map((n) => [n.nodeId, n]));
   const root = (nodes || [])[0];
   if (!root) return "";
-  const lines = [];
+  const lines: string[] = [];
   let seq = 0;
-  function walk(nodeId, depth) {
+  function walk(nodeId: string, depth: number): void {
     const node = byId.get(nodeId);
     if (!node) return;
     const nextDepth = node.ignored ? depth : depth + 1;
@@ -68,7 +88,7 @@ function buildSnapshotTree(nodes, refs) {
   return lines.join("\n");
 }
 
-async function resolveBackendNodeId(cdp, state, { ref, selector }) {
+async function resolveBackendNodeId(cdp: CdpClient, state: TabState, { ref, selector }: ToolArgs): Promise<number> {
   if (typeof ref === "string" && ref.trim()) {
     const id = state.refs.get(ref.trim());
     if (!id) throw new Error(`未找到元素引用 ${ref}，请先对该标签页调用 snapshot 获取最新元素引用。`);
@@ -85,10 +105,23 @@ async function resolveBackendNodeId(cdp, state, { ref, selector }) {
 }
 
 // 操作标签页的工具统一经 withTab 执行，弹窗归属靠它判断。
-const tabTool = (cdp, name, description, annotations, inputSchema, fn) =>
+const tabTool = (
+  cdp: CdpClient,
+  name: string,
+  description: string,
+  annotations: ToolAnnotations,
+  inputSchema: object,
+  fn: (args: ToolArgs, state: TabState) => Promise<ToolResult>,
+) =>
   tool(name, description, annotations, inputSchema, (args) => cdp.withTab(requireTargetId(args), (state) => fn(args, state)));
 
-const tool = (name, description, annotations, inputSchema, fn) => ({
+const tool = (
+  name: string,
+  description: string,
+  annotations: ToolAnnotations,
+  inputSchema: object,
+  fn: (args: ToolArgs) => Promise<ToolResult>,
+): BrowserTool => ({
   name,
   description,
   annotations,
@@ -97,7 +130,7 @@ const tool = (name, description, annotations, inputSchema, fn) => ({
 });
 
 /** 构建 11 个本机浏览器 MCP 工具。 */
-export function createBrowserTools(cdp) {
+export function createBrowserTools(cdp: CdpClient): BrowserTool[] {
   return [
     tool("list_tabs", "列出当前 Chrome 中已打开的页面标签。", READ, schema({}), async () => {
       const res = await cdp.send("Target.getTargets", {});
