@@ -343,7 +343,7 @@ function explainHttpError(status, headers, body, secret) {
 	if (status === 403) return `GitHub 权限不足（HTTP 403）：当前令牌缺少访问该资源或执行此操作的权限范围。请检查 TOKEN 的仓库与权限设置。${rawMsg ? `（详情：${rawMsg}）` : ""}`;
 	if (status === 404) return `未找到目标资源（HTTP 404）：请确认仓库、路径或编号是否正确，或确认当前令牌有权限访问该私有仓库。${rawMsg ? `（详情：${rawMsg}）` : ""}`;
 	if (status === 422) {
-		const details = Array.isArray(body?.errors) ? body.errors.map((e) => redact(e?.message || [
+		const details = Array.isArray(body?.errors) ? body.errors.map((e) => redact(typeof e === "string" ? e : e?.message || [
 			e?.resource,
 			e?.field,
 			e?.code
@@ -1234,7 +1234,7 @@ function createGitHubTools(options = {}) {
 // github/src/server.ts
 serve({
 	name: "github",
-	version: "0.1.0",
+	version: "0.1.1",
 	instructions: "通过 GitHub REST API 查询与管理仓库、代码、Issue、Pull Request 和通知。",
 	tools: createGitHubTools({
 		token: process.env.TOKEN || "",

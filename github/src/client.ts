@@ -51,7 +51,7 @@ interface GitHubTool extends Tool {
 
 interface ErrorBody {
   message?: unknown;
-  errors?: ({ message?: string; resource?: string; field?: string; code?: string } | null)[];
+  errors?: (string | { message?: string; resource?: string; field?: string; code?: string } | null)[];
 }
 
 interface User {
@@ -313,7 +313,7 @@ function explainHttpError(status: number, headers: Headers, body: ErrorBody | nu
   if (status === 422) {
     const details = Array.isArray(body?.errors)
       ? body.errors
-          .map((e) => redact(e?.message || [e?.resource, e?.field, e?.code].filter(Boolean).join("."), secret))
+          .map((e) => redact(typeof e === "string" ? e : e?.message || [e?.resource, e?.field, e?.code].filter(Boolean).join("."), secret))
           .filter(Boolean)
           .join("；")
       : "";

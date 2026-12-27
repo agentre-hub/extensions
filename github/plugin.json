@@ -1,7 +1,7 @@
 {
   "$schema": "https://agentplugins.org/schema/1.0/plugin.json",
   "name": "github",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "使用个人访问令牌查询与管理 GitHub 仓库、代码、Issue、Pull Request 与通知",
   "author": {
     "name": "Agentre"

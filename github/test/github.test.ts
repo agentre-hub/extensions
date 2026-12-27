@@ -100,7 +100,7 @@ test("github plugin.json、mcp.json、icon.svg 与 README 符合契约", () => {
   assert.equal(manifest.$schema, "https://agentplugins.org/schema/1.0/plugin.json");
   assert.equal(manifest.name, "github");
   assert.match(manifest.name, KEY_RE);
-  assert.equal(manifest.version, "0.1.0");
+  assert.equal(manifest.version, "0.1.1");
   assert.deepEqual(manifest.author, { name: "Agentre" });
   assert.equal(manifest.license, "Apache-2.0");
 
@@ -567,6 +567,21 @@ test("github MCP stdio 端到端握手、列工具、调用工具且不向 stder
     assert.equal(client.stderr.includes(secretToken), false);
   } finally {
     await client.stop();
+    await fake.close();
+  }
+});
+
+test("github 422 的原因是一串文字时也告诉用户", async () => {
+  const fake = await startFakeGitHub(() => ({
+    status: 422,
+    body: { message: "Unprocessable Entity", errors: ["Can not approve your own pull request"] },
+  }));
+  try {
+    const { call } = toolCaller({ token: "ghp_secret_422", apiBase: fake.baseUrl });
+    const res = await call("review_pull_request", { owner: "o", repo: "r", pull_number: 1, event: "APPROVE" });
+    assert.equal(res.isError, true);
+    assert.match(res.content[0].text, /Can not approve your own pull request/);
+  } finally {
     await fake.close();
   }
 });

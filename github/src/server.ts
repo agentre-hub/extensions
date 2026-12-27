@@ -3,7 +3,7 @@ import { createGitHubTools } from "./client.ts";
 
 serve({
   name: "github",
-  version: "0.1.0",
+  version: "0.1.1",
   instructions: "通过 GitHub REST API 查询与管理仓库、代码、Issue、Pull Request 和通知。",
   tools: createGitHubTools({
     token: process.env.TOKEN || "",
