@@ -4,7 +4,7 @@ import { errorInfo } from "../../lib/errors.ts";
 import type { Tool, ToolArgs } from "../../lib/mcp-stdio.ts";
 
 const DEFAULT_API_BASE = "https://api.github.com";
-const USER_AGENT = "agentre-plugin-github/0.1.0";
+const USER_AGENT = "agentre-plugin-github/0.1.1";
 const API_VERSION = "2022-11-28";
 const MAX_PATCH_CHARS = 4000;
 const MAX_FILE_CHARS = 200_000;

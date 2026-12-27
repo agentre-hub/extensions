@@ -225,7 +225,7 @@ function serve(opts) {
 }
 // github/src/client.ts
 var DEFAULT_API_BASE = "https://api.github.com";
-var USER_AGENT = "agentre-plugin-github/0.1.0";
+var USER_AGENT = "agentre-plugin-github/0.1.1";
 var API_VERSION = "2022-11-28";
 var MAX_PATCH_CHARS = 4e3;
 var MAX_FILE_CHARS = 2e5;
