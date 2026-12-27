@@ -1,14 +1,17 @@
 // Telegram 机器人长轮询与 Bot API 适配层。
 
-import { createAgrctl } from './lib/agrctl.mjs';
+import { createAgrctl } from '../../lib/agrctl.ts';
 import {
   createBridge,
   createLogger,
   createStateStore,
   formatEventText,
   splitMessage,
-} from './lib/bridge.mjs';
-import { markdownToTelegramHtml } from './lib/markdown.mjs';
+} from '../../lib/bridge.ts';
+import type { BridgeOptions, ChoiceMenu, Id, SentMessage, SessionRef } from '../../lib/bridge.ts';
+import { errorInfo, HttpError } from '../../lib/errors.ts';
+import type { AgentreEvent } from '../../lib/events.ts';
+import { markdownToTelegramHtml } from '../../lib/markdown.ts';
 
 const DEFAULT_API_BASE = 'https://api.telegram.org';
 const TELEGRAM_MAX_LEN = 4096;
@@ -24,7 +27,84 @@ const BOT_COMMANDS = [
   { command: 'help', description: '查看使用帮助' },
 ];
 
-function formatUserDisplayName(from) {
+interface TelegramUser {
+  id?: number;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+}
+
+interface TelegramChat {
+  id: number;
+  type?: string;
+}
+
+interface TelegramMessage {
+  message_id: number;
+  readonly chat?: TelegramChat;
+  from?: TelegramUser;
+  text?: string;
+  reply_to_message?: { message_id?: number };
+  photo?: unknown;
+  voice?: unknown;
+  audio?: unknown;
+  video?: unknown;
+  video_note?: unknown;
+  document?: unknown;
+  sticker?: unknown;
+  animation?: unknown;
+  location?: unknown;
+  contact?: unknown;
+}
+
+interface TelegramUpdate {
+  update_id?: number;
+  message?: TelegramMessage;
+  callback_query?: {
+    id: string;
+    from?: TelegramUser;
+    message?: TelegramMessage;
+    data?: string;
+  };
+}
+
+/** Bot API 的统一回复外壳。 */
+interface TelegramReply<T> {
+  ok?: boolean;
+  result?: T;
+  error_code?: number;
+  description?: string;
+  parameters?: { retry_after?: number };
+}
+
+interface InlineKeyboard {
+  inline_keyboard: { text: string; callback_data: string }[][];
+}
+
+interface OutgoingText {
+  chat_id: Id;
+  text: string;
+  reply_to_message_id?: Id;
+  reply_markup?: InlineKeyboard;
+}
+
+interface CallbackAction {
+  shortId: string;
+  action: 'select_agent' | 'select_session' | 'allow' | 'deny' | 'option';
+  optionIndex?: number;
+}
+
+/** 没有拿到 Telegram 回复的请求失败。 */
+class TelegramNetworkError extends Error {
+  aborted: boolean;
+
+  constructor(message: string, aborted: boolean) {
+    super(message);
+    this.aborted = aborted;
+  }
+}
+
+function formatUserDisplayName(from: TelegramUser | undefined): string {
   if (!from) return '';
   const full = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
   if (full) return full;
@@ -32,7 +112,7 @@ function formatUserDisplayName(from) {
   return String(from.id || '');
 }
 
-function buildInlineKeyboard(event, shortId) {
+function buildInlineKeyboard(event: AgentreEvent, shortId: string | null): InlineKeyboard | undefined {
   const pending = event?.pending;
   if (!shortId || event?.kind !== 'session.waiting' || !pending) return undefined;
 
@@ -57,7 +137,7 @@ function buildInlineKeyboard(event, shortId) {
   };
 }
 
-function buildChoicesKeyboard(kind, choices) {
+function buildChoicesKeyboard(kind: ChoiceMenu['kind'], choices: ChoiceMenu['choices']): InlineKeyboard {
   const prefix = kind === 'agents' ? 'ag' : 'ss';
   return {
     inline_keyboard: choices.map((c) => [
@@ -66,7 +146,7 @@ function buildChoicesKeyboard(kind, choices) {
   };
 }
 
-function parseCallbackData(data) {
+function parseCallbackData(data: unknown): CallbackAction | null {
   if (typeof data !== 'string') return null;
   const parts = data.split(':');
   if (parts.length === 2) {
@@ -93,7 +173,7 @@ function parseCallbackData(data) {
   return null;
 }
 
-function hasUnsupportedContent(msg) {
+function hasUnsupportedContent(msg: TelegramMessage): boolean {
   if (!msg || typeof msg !== 'object') return false;
   return Boolean(
     msg.photo ||
@@ -109,10 +189,27 @@ function hasUnsupportedContent(msg) {
   );
 }
 
+export interface TelegramRuntimeOptions {
+  token: string;
+  apiBase?: string;
+  dataDir?: string;
+  pollTimeoutSec?: number;
+  backoffBaseMs?: number;
+  backoffMaxMs?: number;
+  typingIntervalMs?: number;
+  typingMaxMs?: number;
+  deliveryBackoffBaseMs?: number;
+  deliveryBackoffMaxMs?: number;
+  deliveryMaxAgeMs?: number;
+  stderr?: { write(chunk: string): unknown };
+  agrctl?: BridgeOptions['agrctl'];
+  agrctlEnv?: NodeJS.ProcessEnv;
+}
+
 /**
  * 创建 Telegram 插件运行时（支持注入测试用配置与流）。
  */
-export function createTelegramRuntime(opts) {
+export function createTelegramRuntime(opts: TelegramRuntimeOptions) {
   const token = String(opts.token || '').trim();
   const apiBase = String(opts.apiBase || DEFAULT_API_BASE).replace(/\/+$/, '');
   const dataDir = opts.dataDir || '';
@@ -132,13 +229,17 @@ export function createTelegramRuntime(opts) {
   const agrctl = opts.agrctl || createAgrctl({ env: opts.agrctlEnv || process.env });
 
   let stopped = false;
-  let pollController = null;
-  let pollTimer = null;
+  let pollController: AbortController | null = null;
+  let pollTimer: NodeJS.Timeout | null = null;
   let offset = Number(store.getMeta('telegramUpdateOffset')) || 0;
   let errorStreak = 0;
-  const typingByChat = new Map();
+  const typingByChat = new Map<string, {
+    conversationId: string;
+    interval: NodeJS.Timeout;
+    maxTimer: NodeJS.Timeout;
+  }>();
 
-  function sleep(ms) {
+  function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => {
       if (stopped) {
         resolve();
@@ -155,7 +256,15 @@ export function createTelegramRuntime(opts) {
   /**
    * 调用 Telegram Bot API，自动处理 429 retry_after，绝不把 token 暴露到异常或日志中。
    */
-  async function callApi(method, payload, { signal, retry429 = true, timeoutMs = 15000 } = {}) {
+  async function callApi<T>(
+    method: string,
+    payload: object,
+    { signal, retry429 = true, timeoutMs = 15000 }: {
+      signal?: AbortSignal;
+      retry429?: boolean;
+      timeoutMs?: number;
+    } = {},
+  ): Promise<T | null | undefined> {
     const url = `${apiBase}/bot${token}/${method}`;
     const maxAttempts = retry429 ? 2 : 1;
 
@@ -169,8 +278,8 @@ export function createTelegramRuntime(opts) {
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       if (typeof timer.unref === 'function') timer.unref();
 
-      let res;
-      let parsed = null;
+      let res: Response;
+      let parsed: TelegramReply<T> | null = null;
       try {
         res = await fetch(url, {
           method: 'POST',
@@ -180,17 +289,15 @@ export function createTelegramRuntime(opts) {
         });
         const text = await res.text();
         try {
-          parsed = text ? JSON.parse(text) : null;
+          parsed = text ? JSON.parse(text) as TelegramReply<T> : null;
         } catch {
           parsed = null;
         }
       } catch (err) {
         clearTimeout(timer);
         if (signal) signal.removeEventListener('abort', onOuterAbort);
-        const safeMsg = logger.redact(err?.message || String(err));
-        const wrapped = new Error(`Telegram ${method} 网络异常：${safeMsg}`);
-        wrapped.aborted = controller.signal.aborted;
-        throw wrapped;
+        const safeMsg = logger.redact(errorInfo(err).message || String(err));
+        throw new TelegramNetworkError(`Telegram ${method} 网络异常：${safeMsg}`, controller.signal.aborted);
       }
 
       clearTimeout(timer);
@@ -204,25 +311,19 @@ export function createTelegramRuntime(opts) {
           await sleep(waitMs);
           continue;
         }
-        const err = new Error(`Telegram ${method} 限流（429）`);
-        err.status = 429;
-        err.retryAfterMs = waitMs;
-        throw err;
+        throw new HttpError(`Telegram ${method} 限流（429）`, { status: 429, retryAfterMs: waitMs });
       }
 
       if (res.status === 409 || parsed?.error_code === 409) {
-        const err = new Error(
+        throw new HttpError(
           'Telegram 轮询冲突（409）：同一机器人令牌正在其他位置被轮询或配置了 Webhook，请确保仅在一台设备上启用此插件。',
+          { status: 409 },
         );
-        err.status = 409;
-        throw err;
       }
 
       if (!res.ok || !parsed?.ok) {
         const desc = logger.redact(parsed?.description || `HTTP ${res.status}`);
-        const err = new Error(`Telegram ${method} 失败（${res.status}）：${desc}`);
-        err.status = res.status;
-        throw err;
+        throw new HttpError(`Telegram ${method} 失败（${res.status}）：${desc}`, { status: res.status });
       }
 
       return parsed.result;
@@ -230,7 +331,7 @@ export function createTelegramRuntime(opts) {
     return null;
   }
 
-  function clearTypingEntry(chatKey) {
+  function clearTypingEntry(chatKey: string): void {
     const entry = typingByChat.get(chatKey);
     if (!entry) return;
     clearInterval(entry.interval);
@@ -238,7 +339,7 @@ export function createTelegramRuntime(opts) {
     typingByChat.delete(chatKey);
   }
 
-  function sendTypingOnce(chatId) {
+  function sendTypingOnce(chatId: string): void {
     if (stopped) return;
     callApi('sendChatAction', {
       chat_id: Number(chatId) || chatId,
@@ -248,7 +349,7 @@ export function createTelegramRuntime(opts) {
     });
   }
 
-  function startTyping({ chatId, conversationId }) {
+  function startTyping({ chatId, conversationId }: { chatId: string; conversationId: string }): void {
     if (!chatId || stopped) return;
     const key = String(chatId);
     const existing = typingByChat.get(key);
@@ -275,7 +376,7 @@ export function createTelegramRuntime(opts) {
     typingByChat.set(key, { conversationId: conversationId || '', interval, maxTimer });
   }
 
-  function stopTyping({ chatId, conversationId }) {
+  function stopTyping({ chatId, conversationId }: { chatId: string; conversationId: string }): void {
     if (chatId) {
       clearTypingEntry(String(chatId));
     }
@@ -288,18 +389,26 @@ export function createTelegramRuntime(opts) {
     }
   }
 
-  function stopAllTyping() {
+  function stopAllTyping(): void {
     for (const key of [...typingByChat.keys()]) {
       clearTypingEntry(key);
     }
   }
 
-  async function sendPlainText(chatId, text, { replyToMessageId, replyMarkup, sessionForChunks } = {}) {
+  async function sendPlainText(
+    chatId: string,
+    text: string,
+    { replyToMessageId, replyMarkup, sessionForChunks }: {
+      replyToMessageId?: Id;
+      replyMarkup?: InlineKeyboard;
+      sessionForChunks?: SessionRef | null;
+    } = {},
+  ): Promise<SentMessage | null> {
     const chunks = splitMessage(text, TELEGRAM_MAX_LEN);
-    let lastMsgId = null;
+    let lastMsgId: Id | null = null;
 
     for (let i = 0; i < chunks.length; i++) {
-      const payload = {
+      const payload: OutgoingText = {
         chat_id: Number(chatId) || chatId,
         text: chunks[i],
       };
@@ -309,7 +418,7 @@ export function createTelegramRuntime(opts) {
       if (i === chunks.length - 1 && replyMarkup) {
         payload.reply_markup = replyMarkup;
       }
-      const res = await callApi('sendMessage', payload);
+      const res = await callApi<TelegramMessage>('sendMessage', payload);
       if (res && res.message_id !== undefined) {
         lastMsgId = res.message_id;
         if (sessionForChunks) {
@@ -323,25 +432,29 @@ export function createTelegramRuntime(opts) {
   /**
    * 将 Markdown 回答转为 Telegram HTML 发送；若遇到 Telegram 400 解析错误则降级为纯文本。
    */
-  async function sendFormattedAnswer(chatId, markdownBody, sessionForChunks) {
+  async function sendFormattedAnswer(
+    chatId: string,
+    markdownBody: string | undefined,
+    sessionForChunks: SessionRef | null,
+  ): Promise<SentMessage | null> {
     const rawText = String(markdownBody || '').trim() || '（本轮无文本输出）';
     const mdChunks = splitMessage(rawText, TELEGRAM_MD_CHUNK_LEN);
-    let lastMsgId = null;
+    let lastMsgId: Id | null = null;
 
     for (const chunk of mdChunks) {
       const html = markdownToTelegramHtml(chunk);
-      let res;
+      let res: TelegramMessage | null | undefined;
       if (html.length <= TELEGRAM_MAX_LEN) {
         try {
-          res = await callApi('sendMessage', {
+          res = await callApi<TelegramMessage>('sendMessage', {
             chat_id: Number(chatId) || chatId,
             text: html,
             parse_mode: 'HTML',
           });
         } catch (err) {
-          if (err?.status === 400) {
+          if (errorInfo(err).status === 400) {
             // HTML 实体被 Telegram 拒绝时降级为纯文本重发
-            res = await callApi('sendMessage', {
+            res = await callApi<TelegramMessage>('sendMessage', {
               chat_id: Number(chatId) || chatId,
               text: chunk.slice(0, TELEGRAM_MAX_LEN),
             });
@@ -417,7 +530,7 @@ export function createTelegramRuntime(opts) {
     },
   });
 
-  async function handleUpdate(update) {
+  async function handleUpdate(update: TelegramUpdate): Promise<void> {
     if (update.message) {
       const msg = update.message;
       const isPrivate = msg.chat?.type === 'private';
@@ -472,7 +585,7 @@ export function createTelegramRuntime(opts) {
         callback_query_id: cq.id,
         text: res.statusText || (res.ok ? '已处理' : '操作失败'),
       }).catch((err) => {
-        logger.warn(`answerCallbackQuery 失败：${err?.message || err}`);
+        logger.warn(`answerCallbackQuery 失败：${errorInfo(err).message || err}`);
       });
 
       if (res.ok && (parsed.action === 'select_agent' || parsed.action === 'select_session')) {
@@ -486,19 +599,19 @@ export function createTelegramRuntime(opts) {
     }
   }
 
-  async function registerCommands() {
+  async function registerCommands(): Promise<void> {
     try {
       await callApi('setMyCommands', { commands: BOT_COMMANDS }, { retry429: false, timeoutMs: 10000 });
     } catch (err) {
-      logger.warn(`注册 Telegram 命令菜单失败：${err?.message || err}`);
+      logger.warn(`注册 Telegram 命令菜单失败：${errorInfo(err).message || err}`);
     }
   }
 
-  async function pollLoop() {
+  async function pollLoop(): Promise<void> {
     while (!stopped) {
       pollController = new AbortController();
       try {
-        const updates = await callApi(
+        const updates = await callApi<TelegramUpdate[]>(
           'getUpdates',
           {
             offset,
@@ -522,24 +635,25 @@ export function createTelegramRuntime(opts) {
             try {
               await handleUpdate(u);
             } catch (err) {
-              logger.error(`处理 Telegram 更新失败：${err?.message || err}`);
+              logger.error(`处理 Telegram 更新失败：${errorInfo(err).message || err}`);
             }
           }
         }
       } catch (err) {
         if (stopped) break;
-        if (err?.status === 429) {
-          const waitMs = err.retryAfterMs ?? backoffBaseMs;
+        const { status, message, retryAfterMs } = errorInfo(err);
+        if (status === 429) {
+          const waitMs = retryAfterMs ?? backoffBaseMs;
           logger.warn(`getUpdates 收到 429 限流，等待 ${Math.ceil(waitMs / 1000)}s`);
           await sleep(waitMs);
           continue;
         }
         errorStreak += 1;
         const delayMs = Math.min(backoffBaseMs * 2 ** (errorStreak - 1), backoffMaxMs);
-        if (err?.status === 409) {
-          logger.error(err.message);
+        if (status === 409) {
+          logger.error(message);
         } else {
-          logger.warn(`getUpdates 轮询异常（将在 ${delayMs}ms 后重试）：${err?.message || err}`);
+          logger.warn(`getUpdates 轮询异常（将在 ${delayMs}ms 后重试）：${message || err}`);
         }
         await sleep(delayMs);
       } finally {
@@ -549,12 +663,12 @@ export function createTelegramRuntime(opts) {
   }
 
   return {
-    startPolling() {
+    startPolling(): void {
       stopped = false;
       registerCommands();
       pollLoop();
     },
-    stop() {
+    stop(): void {
       stopped = true;
       bridge.stop();
       stopAllTyping();
@@ -567,7 +681,7 @@ export function createTelegramRuntime(opts) {
         pollController = null;
       }
     },
-    handleEvents: (events, context) => bridge.handleEvents(events, context),
+    handleEvents: (events: unknown, context?: unknown) => bridge.handleEvents(events, context),
     store,
   };
 }

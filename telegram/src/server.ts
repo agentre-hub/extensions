@@ -1,7 +1,7 @@
 // Telegram 官方插件入口：提供隐藏的 agentre_events 工具并启动长轮询接收私聊与按钮回调。
 
-import { serve } from './lib/mcp-stdio.mjs';
-import { createTelegramRuntime } from './telegram-client.mjs';
+import { serve } from '../../lib/mcp-stdio.ts';
+import { createTelegramRuntime } from './telegram-client.ts';
 
 const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const apiBase = (process.env.TELEGRAM_API_BASE || '').trim() || undefined;

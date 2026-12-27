@@ -5,11 +5,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { createTelegramRuntime } from '../telegram-client.mjs';
 
-const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { listenLocal, startMcp, waitFor as waitUntil } from '../../lib/test/support.ts';
+import { createTelegramRuntime } from '../src/telegram-client.ts';
+
+const PLUGIN_DIR = path.resolve(import.meta.dirname, '..');
 
 const BASE_CTX = {
   people: [{ externalId: '2001', name: 'Alice' }],
@@ -65,13 +65,13 @@ if (args[0] === 'send' && args.includes('--agent')) {
   return {
     dir,
     env: { ...process.env, PATH: `${dir}:${process.env.PATH || ''}` },
-    async setMode(mode, extra = {}) {
+    async setMode(mode: string, extra: { delayMs?: number } = {}) {
       await fs.writeFile(stateFile, JSON.stringify({ mode, ...extra }));
     },
-    async calls() {
+    async calls(): Promise<string[][]> {
       try {
         const raw = await fs.readFile(logFile, 'utf8');
-        return raw.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+        return raw.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as string[]);
       } catch {
         return [];
       }
@@ -82,33 +82,52 @@ if (args[0] === 'send' && args.includes('--agent')) {
   };
 }
 
-async function startFakeTelegram(token) {
-  const sentMessages = [];
-  const editedMessages = [];
-  const answeredCallbacks = [];
-  const chatActions = [];
-  const registeredCommands = [];
-  const pendingUpdates = [];
-  const storedUpdates = [];
-  const getUpdatesOffsets = [];
-  const failSendStatuses = [];
-  let updateWaiter = null;
+/** 插件调用 Bot API 时的请求体，不同方法用到其中一部分。 */
+interface BotRequest {
+  chat_id: number | string;
+  message_id: number;
+  text: string;
+  action: string;
+  offset?: number;
+  commands?: { command: string; description: string }[];
+  parse_mode?: string;
+  reply_markup?: { inline_keyboard: { text: string; callback_data: string }[][] };
+}
+
+interface FakeUpdate {
+  update_id: number;
+  message?: object;
+  callback_query?: object;
+}
+
+async function startFakeTelegram(token: string) {
+  const sentMessages: BotRequest[] = [];
+  const editedMessages: BotRequest[] = [];
+  const answeredCallbacks: BotRequest[] = [];
+  const chatActions: BotRequest[] = [];
+  const registeredCommands: NonNullable<BotRequest['commands']>[] = [];
+  const pendingUpdates: FakeUpdate[] = [];
+  const storedUpdates: FakeUpdate[] = [];
+  const getUpdatesOffsets: number[] = [];
+  const failSendStatuses: number[] = [];
+  let updateWaiter: (() => void) | null = null;
   let nextMsgId = 100;
-  let nextScriptedError = null;
+  let nextScriptedError: { status: number; body: object } | null = null;
   let send429Once = false;
   let rejectHtmlOnce = false;
 
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
-    const body = raw ? JSON.parse(raw) : {};
+    const body = (raw ? JSON.parse(raw) : {}) as BotRequest;
+    const url = req.url ?? '';
     const prefix = `/bot${token}/`;
-    if (!req.url.startsWith(prefix)) {
+    if (!url.startsWith(prefix)) {
       res.writeHead(404);
       res.end(JSON.stringify({ ok: false, description: 'not found' }));
       return;
     }
-    const method = req.url.slice(prefix.length).split('?')[0];
+    const method = url.slice(prefix.length).split('?')[0];
 
     if (method === 'setMyCommands') {
       registeredCommands.push(body.commands || []);
@@ -146,7 +165,7 @@ async function startFakeTelegram(token) {
         res.end(JSON.stringify({ ok: true, result: batch }));
         return;
       }
-      await new Promise((resolve) => {
+      await new Promise<void>((resolve) => {
         const t = setTimeout(resolve, 150);
         updateWaiter = () => {
           clearTimeout(t);
@@ -162,8 +181,8 @@ async function startFakeTelegram(token) {
     }
 
     if (method === 'sendMessage') {
-      if (failSendStatuses.length > 0) {
-        const status = failSendStatuses.shift();
+      const status = failSendStatuses.shift();
+      if (status !== undefined) {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error_code: status, description: `HTTP ${status}` }));
         return;
@@ -205,28 +224,26 @@ async function startFakeTelegram(token) {
     res.end(JSON.stringify({ ok: false }));
   });
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
   return {
-    baseUrl: `http://127.0.0.1:${port}`,
+    baseUrl: await listenLocal(server),
     sentMessages,
     editedMessages,
     answeredCallbacks,
     chatActions,
     registeredCommands,
     getUpdatesOffsets,
-    pushUpdate(u) {
+    pushUpdate(u: FakeUpdate) {
       pendingUpdates.push(u);
       if (updateWaiter) updateWaiter();
     },
-    pushStoredUpdate(u) {
+    pushStoredUpdate(u: FakeUpdate) {
       storedUpdates.push(u);
       if (updateWaiter) updateWaiter();
     },
-    queueSendFailures(statuses) {
+    queueSendFailures(statuses: number[]) {
       failSendStatuses.push(...statuses);
     },
-    injectGetUpdatesError(status, body) {
+    injectGetUpdatesError(status: number, body: object) {
       nextScriptedError = { status, body };
     },
     triggerSend429Once() {
@@ -239,14 +256,7 @@ async function startFakeTelegram(token) {
   };
 }
 
-async function waitFor(fn, timeoutMs = 8000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('等待条件超时');
-}
+const waitFor = (fn: () => unknown) => waitUntil(fn, 8000);
 
 test('telegram 覆盖命令菜单、安全绑定、直接对话、typing、HTML 渲染与 400 降级、命令按钮、不支持内容与 429/409', async () => {
   const token = '987654:ABC_SUPER_SECRET_BOT_TOKEN_XYZ';
@@ -256,7 +266,7 @@ test('telegram 覆盖命令菜单、安全绑定、直接对话、typing、HTML 
   const stderrStream = new PassThrough();
   let stderrBuf = '';
   stderrStream.setEncoding('utf8');
-  stderrStream.on('data', (c) => { stderrBuf += c; });
+  stderrStream.on('data', (c: string) => { stderrBuf += c; });
 
   const rt = createTelegramRuntime({
     token,
@@ -374,9 +384,10 @@ test('telegram 覆盖命令菜单、安全绑定、直接对话、typing、HTML 
     await waitFor(() => tg.sentMessages.length === 5);
     const approveMsg = tg.sentMessages[4];
     assert.match(approveMsg.text, /【等待审批】桌面端发布/);
-    assert.equal(rt.store.getCurrentSession('2001').conversationId, 'conv-new-tg');
+    assert.equal(rt.store.getCurrentSession('2001')?.conversationId, 'conv-new-tg');
 
     // 点击审批按钮
+    assert.ok(approveMsg.reply_markup);
     const buttons = approveMsg.reply_markup.inline_keyboard[0];
     tg.pushUpdate({
       update_id: updateId++,
@@ -396,7 +407,8 @@ test('telegram 覆盖命令菜单、安全绑定、直接对话、typing、HTML 
       message: { message_id: 5, chat: { id: 2001, type: 'private' }, from: { id: 2001, first_name: 'Alice' }, text: '/agents' },
     });
     await waitFor(() => tg.sentMessages.length === 6);
-    const agButtons = tg.sentMessages[5].reply_markup.inline_keyboard;
+    const agButtons = tg.sentMessages[5].reply_markup?.inline_keyboard;
+    assert.ok(agButtons);
     assert.equal(agButtons.length, 2);
 
     tg.pushUpdate({
@@ -404,7 +416,8 @@ test('telegram 覆盖命令菜单、安全绑定、直接对话、typing、HTML 
       message: { message_id: 6, chat: { id: 2001, type: 'private' }, from: { id: 2001, first_name: 'Alice' }, text: '/sessions' },
     });
     await waitFor(() => tg.sentMessages.length === 7);
-    const sessButtons = tg.sentMessages[6].reply_markup.inline_keyboard;
+    const sessButtons = tg.sentMessages[6].reply_markup?.inline_keyboard;
+    assert.ok(sessButtons);
     assert.ok(sessButtons.length >= 2);
     assert.ok(sessButtons.some((row) => row[0].text.startsWith('✓ ')));
 
@@ -443,65 +456,30 @@ test('telegram MCP stdio 端到端：agentre_events 接收 events 与 context �
   const token = '12345:MCP_E2E_TOKEN_SECRET';
   const tg = await startFakeTelegram(token);
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tg-e2e-'));
-  const child = spawn(process.execPath, [path.join(PLUGIN_DIR, 'server.mjs')], {
-    env: {
-      ...process.env,
-      TELEGRAM_BOT_TOKEN: token,
-      TELEGRAM_API_BASE: tg.baseUrl,
-      PLUGIN_DATA: dataDir,
-    },
-    stdio: ['pipe', 'pipe', 'pipe'],
+  const mcp = startMcp(path.join(PLUGIN_DIR, 'dist/server.mjs'), {
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_API_BASE: tg.baseUrl,
+    PLUGIN_DATA: dataDir,
   });
-
-  let stderrBuf = '';
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (c) => { stderrBuf += c; });
-
-  const responses = [];
-  let buf = '';
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (c) => {
-    buf += c;
-    let i;
-    while ((i = buf.indexOf('\n')) !== -1) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (line) responses.push(JSON.parse(line));
-    }
-  });
-
-  async function rpc(msg) {
-    const before = responses.length;
-    child.stdin.write(JSON.stringify(msg) + '\n');
-    await waitFor(() => responses.length > before);
-    return responses[before];
-  }
 
   try {
-    const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+    const init = await mcp.initialize();
     assert.equal(init.result.protocolVersion, '2025-11-25');
 
-    const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const list = await mcp.listTools();
     assert.equal(list.result.tools.length, 1);
     assert.equal(list.result.tools[0].name, 'agentre_events');
     assert.deepEqual(list.result.tools[0]._meta, { ui: { visibility: [] } });
     assert.ok(list.result.tools[0].inputSchema.properties.context);
 
-    const call = await rpc({
-      jsonrpc: '2.0', id: 3, method: 'tools/call',
-      params: {
-        name: 'agentre_events',
-        arguments: {
-          events: [{ id: 'e1', kind: 'turn.ended', title: '完成' }],
-          context: BASE_CTX,
-        },
-      },
+    const call = await mcp.callTool('agentre_events', {
+      events: [{ id: 'e1', kind: 'turn.ended', title: '完成' }],
+      context: BASE_CTX,
     });
     assert.equal(call.result.isError, undefined);
-    assert.equal(stderrBuf.includes(token), false);
+    assert.equal(mcp.stderr.includes(token), false);
   } finally {
-    child.kill();
-    await new Promise((r) => child.once('exit', r));
+    await mcp.stop();
     await tg.close();
     await fs.rm(dataDir, { recursive: true, force: true });
   }
