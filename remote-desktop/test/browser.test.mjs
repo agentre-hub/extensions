@@ -175,7 +175,11 @@ run('跨源内嵌：显示键盘归谁，⇧Esc 交还给宿主且不发给远�
   const ctx = await open(t, { embedded: true });
   await live(ctx);
   assert.match(await ctx.ui.locator('#keyboard').innerText(), /键盘在本机/);
-  await ctx.screen.click();
+  // Chrome 偶尔把点进跨源内嵌框的这一下丢掉，空白页也一样；没点进去就再点，点进去了就必须显示出来。
+  await until(async () => {
+    await ctx.screen.click();
+    return ctx.screen.evaluate((c) => document.hasFocus() && c === document.activeElement);
+  }, '点进画面');
   await until(async () => /键盘在远端[\s\S]*Esc 交还/.test(await ctx.ui.locator('#keyboard').innerText()), '键盘在远端');
   await ctx.page.keyboard.press('b');
   await until(() => keyEvents(ctx).includes('62↑'), 'b');
