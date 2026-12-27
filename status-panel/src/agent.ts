@@ -456,10 +456,13 @@ export function createAgentController(opts: {
       if (!conversationId) {
         throw new RequestError('当前没有可停止的排查会话', 400);
       }
+      const following = activeLoops.has(targetId);
       cancelLoop(targetId);
       const res = await runner(['stop', conversationId, '-o', 'json'], { timeoutMs: 15_000 });
       if (disposed) return null;
       if (res.exitCode !== 0) {
+        // 没停成，会话还在跑：接着跟随，否则状态再也不会更新。
+        if (following) startFollowLoop(targetId, conversationId);
         const message = formatAgrctlError(res, target.investigation?.agentName || '');
         throw new RequestError(message, 400);
       }

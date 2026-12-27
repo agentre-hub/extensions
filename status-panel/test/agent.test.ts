@@ -243,3 +243,45 @@ test('agent: 并发/重复发起排查返回 409，追问失败不破坏已完�
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('agent: 停止失败后继续跟随会话，不会一直停在进行中', async () => {
+  const dir = await makeTempDir();
+  try {
+    const store = await createStateStore({ dataDir: dir });
+    await store.updateSettings({ agentName: 'ops' });
+    const target = await store.addTarget({ name: '停止失败', url: 'https://example.com' });
+
+    let finished = false;
+    const agent = createAgentController({
+      store,
+      waitingPollMs: 5,
+      initialBackoffMs: 5,
+      maxBackoffMs: 20,
+      runner: async (args) => {
+        if (args[0] === 'send') {
+          return { stdout: JSON.stringify({ session: 'sess-stop' }), stderr: '', exitCode: 0 };
+        }
+        if (args[0] === 'stop') {
+          return { stdout: '', stderr: 'device is offline', exitCode: 1 };
+        }
+        if (args[0] === 'wait') {
+          await new Promise((r) => setTimeout(r, 5));
+          return finished
+            ? { stdout: JSON.stringify({ status: 'idle', text: '查完了' }), stderr: '', exitCode: 0 }
+            : { stdout: JSON.stringify({ status: 'running' }), stderr: '', exitCode: 5 };
+        }
+        return { stdout: JSON.stringify({ messages: [{ role: 'assistant', text: '查完了' }] }), stderr: '', exitCode: 0 };
+      },
+    });
+    try {
+      await agent.investigate(target.id);
+      await assert.rejects(() => agent.stop(target.id), /无法连接到 Agentre/);
+      finished = true;
+      await waitFor(() => store.getTarget(target.id)?.investigation?.status === 'idle', 1000);
+    } finally {
+      agent.dispose();
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

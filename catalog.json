@@ -460,7 +460,7 @@
       "kind": "app",
       "name": "状态面板",
       "description": "定时检查服务与网址的可用性、记录 24 小时历史趋势，并在异常时通过 agent 协助排查；分享给访客时自动切换为只读视图。",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPgogIDxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI0MyNTcwQyIgLz4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1LjA0IDUuMDQpIHNjYWxlKC41OCkiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgICA8cmVjdCB4PSIzIiB5PSI0IiB3aWR0aD0iMTgiIGhlaWdodD0iMTYiIHJ4PSIyLjUiLz4KICAgIDxwYXRoIGQ9Ik02LjUgMTNoMi4ybDEuOC00LjUgMi42IDcgMS45LTMuNWgyLjUiLz4KICA8L2c+Cjwvc3ZnPgo=",
       "path": "status-panel",
       "app_kind": "program",

@@ -787,6 +787,7 @@ function createAgentController(opts) {
 			if (!target) throw new RequestError("找不到对应的监控目标", 404);
 			const conversationId = target.investigation?.conversationId;
 			if (!conversationId) throw new RequestError("当前没有可停止的排查会话", 400);
+			const following = activeLoops.has(targetId);
 			cancelLoop(targetId);
 			const res = await runner([
 				"stop",
@@ -795,7 +796,10 @@ function createAgentController(opts) {
 				"json"
 			], { timeoutMs: 15e3 });
 			if (disposed) return null;
-			if (res.exitCode !== 0) throw new RequestError(formatAgrctlError(res, target.investigation?.agentName || ""), 400);
+			if (res.exitCode !== 0) {
+				if (following) startFollowLoop(targetId, conversationId);
+				throw new RequestError(formatAgrctlError(res, target.investigation?.agentName || ""), 400);
+			}
 			const messages = await fetchMessages(conversationId) || target.investigation?.messages || [];
 			return safeUpdate(targetId, {
 				status: "stopped",
