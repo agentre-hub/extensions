@@ -14,6 +14,6 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["lib", "scripts", "browser", "cards", "database", "feishu", "github", "linear", "ntfy", "status-panel", "telegram"],
+  "include": ["lib", "scripts", "browser", "cards", "database", "feishu", "github", "linear", "ntfy", "remote-desktop", "status-panel", "telegram"],
   "exclude": ["**/node_modules", "**/dist", "cards/ui"]
 }

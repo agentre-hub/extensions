@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { buildCards } from '../cards/build.ts';
+import { buildRemoteDesktop } from '../remote-desktop/build.ts';
 import { bundleServer, REPO_ROOT } from './bundle.ts';
 import { collectLicenses, renderLicenses } from './licenses.ts';
 
@@ -30,12 +31,13 @@ export async function buildServer(name: string): Promise<Record<string, string>>
 /** 按名称构建一个扩展。 */
 export async function buildExtension(name: string): Promise<Record<string, string>> {
   if (name === 'cards') return buildCards();
+  if (name === 'remote-desktop') return buildRemoteDesktop();
   if (SERVERS.includes(name)) return buildServer(name);
   throw new Error(`没有需要构建的扩展：${name}`);
 }
 
 if (import.meta.main) {
-  const names = process.argv.length > 2 ? process.argv.slice(2) : [...SERVERS, 'cards'];
+  const names = process.argv.length > 2 ? process.argv.slice(2) : [...SERVERS, 'cards', 'remote-desktop'];
   for (const name of names) {
     for (const [rel, content] of Object.entries(await buildExtension(name))) {
       const file = path.join(REPO_ROOT, name, rel);

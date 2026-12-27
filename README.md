@@ -11,9 +11,9 @@ Agentre 内置本仓库为官方来源。如需手动添加（用于开发、镜
 
 ## 开发与测试
 
-源码与测试是 TypeScript，用 Vite 把每个扩展打包成单个文件。安装后由用户设备上的 `node` 直接运行产物，不安装依赖也不构建，所以**产物要和源码一起提交**，CI 会重新构建并核对两者一致。
+源码与测试是 TypeScript，用 Vite 打包。安装后由用户设备上的 `node` 直接运行产物，不安装依赖也不构建，所以**产物要和源码一起提交**，CI 会重新构建并核对两者一致。
 
-开发需要 Node.js 22.18 或更高版本（直接运行 `.ts`）和 pnpm；产物支持 Node.js 20，飞书插件要求 22。
+开发需要 Node.js 22.18 或更高版本（直接运行 `.ts`）和 pnpm；产物支持 Node.js 20（远程桌面从 20.12 起），飞书插件要求 22。
 
 ```bash
 pnpm install                 # 依赖统一装在仓库根目录
@@ -49,7 +49,7 @@ Agentre 按 `plugin.json` 的 `version` 是否变化判断插件有没有更新�
 └── remote-desktop/       # 官方应用：远程桌面
 ```
 
-带本地程序的扩展里，`src/server.ts` 是入口，`dist/server.mjs` 是产物，`mcp.json` 或 `app.json` 指向产物；`linear` 只有清单，没有代码。新增这类扩展时，把目录名加进 `scripts/build.ts` 的 `SERVERS`。
+带本地程序的扩展里，`src/server.ts` 是入口，`dist/server.mjs` 是产物，`mcp.json` 或 `app.json` 指向产物；`linear` 只有清单，没有代码。`remote-desktop` 的服务端入口是 `src/server/main.ts`，另有打包到 `dist/public/` 的网页，见它的 [README](remote-desktop/README.md#开发)。新增这类扩展时，把目录名加进 `scripts/build.ts` 的 `SERVERS`。
 
 ## 界面插件
 

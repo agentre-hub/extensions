@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
+import { RUNTIME_NODE } from '../../lib/test/support.ts';
 import type { Env } from '../src/server/app.ts';
 import { ACCESS_KEY, openDesktop, openSocket, portOf, request, startFakeVnc, until } from './support.ts';
 
@@ -16,7 +17,7 @@ const [command, ...args]: string[] = JSON.parse(fs.readFileSync(new URL('../app.
 
 function run(env: Env) {
   assert.equal(command, 'node');
-  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { PATH: process.env.PATH, ...env } });
+  const child = spawn(RUNTIME_NODE, args, { cwd: APP_DIR, env: { PATH: process.env.PATH, ...env } });
   const exit = new Promise<number | null>((resolve) => child.on('close', resolve));
   const out = { text: '', child, exit };
   child.stdout.on('data', (d) => { out.text += d; });

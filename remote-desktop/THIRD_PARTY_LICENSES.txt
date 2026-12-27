@@ -1,13 +1,12 @@
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 
-This bundle (dist/public/main.js) incorporates the following third-party software:
+This app bundle (dist/public/main.js) incorporates the following third-party software:
 
 ========================================================================
 @novnc/novnc@1.7.0
-------------------------------------------------------------------------
 License: MPL-2.0
 Author: Joel Martin <github@martintribe.org> (https://github.com/kanaka)
-
+------------------------------------------------------------------------
 Bundled unmodified and minified. Source code form:
 https://registry.npmjs.org/@novnc/novnc/-/novnc-1.7.0.tgz
 https://github.com/novnc/noVNC/tree/v1.7.0
@@ -75,9 +74,6 @@ Or alternatively the license texts may be found here:
     http://en.wikipedia.org/wiki/BSD_licenses
     https://opensource.org/licenses/MIT
 
-========================================================================
-Mozilla Public License 2.0
-------------------------------------------------------------------------
 Mozilla Public License Version 2.0
 ==================================
 
@@ -453,7 +449,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ========================================================================
-DES (core/crypto/des.js in noVNC)
+@novnc/novnc@1.7.0 core/crypto/des.js
+License: See below
 ------------------------------------------------------------------------
 /*
  * Ported from Flashlight VNC ActionScript implementation:
@@ -533,7 +530,8 @@ DES (core/crypto/des.js in noVNC)
  */
 
 ========================================================================
-pako (vendor/pako in noVNC)
+@novnc/novnc@1.7.0 vendor/pako
+License: MIT
 ------------------------------------------------------------------------
 (The MIT License)
 
