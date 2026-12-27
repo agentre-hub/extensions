@@ -12,7 +12,7 @@ import diagramPluginHtml from "../../ui/index.html?raw";
 import mermaidRuntime from "../../ui/mermaid.min.js?raw";
 import "./cards-harness.css";
 
-const PRESETS = {
+const PRESETS: Record<string, string> = {
   flowchart: "flowchart TD\n  A[开始] --> B{检查}\n  B -->|通过| C[发布]\n  B -->|退回| D[修改]\n",
   sequence:
     "sequenceDiagram\n  participant U as 用户\n  participant S as 系统\n  U->>S: 提交订单\n  S-->>U: 返回结果\n",
@@ -41,7 +41,7 @@ void i18n.use(initReactI18next).init({
 
 const runtimeBytes = new TextEncoder().encode(mermaidRuntime);
 
-function applyDocumentTheme(theme) {
+function applyDocumentTheme(theme: string): void {
   document.documentElement.classList.toggle("dark", theme === "dark");
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
@@ -54,7 +54,7 @@ function DiagramHarness() {
   const [theme, setTheme] = React.useState(initialParams.get("theme") || "light");
   const [, setLocaleState] = React.useState(initialParams.get("locale") || "zh-CN");
   const [ready, setReady] = React.useState(false);
-  const [heights, setHeights] = React.useState([]);
+  const [heights, setHeights] = React.useState<number[]>([]);
 
   React.useEffect(() => {
     applyDocumentTheme(theme);
@@ -108,7 +108,7 @@ function DiagramHarness() {
   );
 }
 
-createRoot(document.getElementById("root")).render(
+createRoot(document.getElementById("root")!).render(
   <I18nextProvider i18n={i18n}>
     <DiagramHarness />
   </I18nextProvider>,

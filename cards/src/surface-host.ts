@@ -1,6 +1,6 @@
 // 界面插件页面共用的宿主环境适配：主题与语言、减少动效、按需加载的 Mermaid 运行时。
 
-import type { SurfaceClient, SurfaceState } from './surface-client.mjs';
+import type { SurfaceClient, SurfaceState } from './surface-client.ts';
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 

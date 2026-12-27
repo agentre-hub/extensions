@@ -3,31 +3,70 @@
 
 export const SURFACE_PROTOCOL_VERSION = 1;
 
+export type SurfaceColorScheme = 'light' | 'dark';
+export type SurfaceValues = Record<string, unknown>;
+
+export interface SurfaceState {
+  content: {
+    /** 清单 `claims` 里接管了这段内容的那一项。 */
+    claim: { placement: string; name: string };
+    text: string;
+    complete: boolean;
+  };
+  theme: { colorScheme: SurfaceColorScheme; tokens: Record<string, string> };
+  locale: string;
+  layout: {
+    displayMode: 'inline' | 'fullscreen';
+    width: number;
+    height?: number;
+  };
+  interaction: { canSend: boolean; reason?: string };
+  reply: { values: SurfaceValues } | null;
+  config: Record<string, unknown>;
+}
+
+export interface SurfaceReadyResult {
+  protocolVersion: number;
+  draft: SurfaceValues | null;
+  state: SurfaceState;
+}
+
 export class SurfaceProtocolError extends Error {
-  /**
-   * @param {string} reason
-   * @param {string} [message]
-   */
-  constructor(reason, message = reason) {
+  readonly reason: string;
+
+  constructor(reason: string, message = reason) {
     super(message);
     this.name = 'SurfaceProtocolError';
     this.reason = reason;
   }
 }
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isRecord(value) {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * 创建与宿主隔离框往来的客户端。
- * @param {{ targetWindow?: Pick<Window, 'postMessage'> | null, listenWindow?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null }} [options]
- */
-export function createSurfaceClient(options = {}) {
+export interface SurfaceClient {
+  ready(): Promise<SurfaceReadyResult>;
+  getState(): SurfaceState | null;
+  onState(listener: (state: SurfaceState, patch: Partial<SurfaceState>) => void): () => void;
+  send(payload: { text: string; values: SurfaceValues }): Promise<void>;
+  saveDraft(values: SurfaceValues | null): Promise<void>;
+  openLink(url: string): Promise<void>;
+  requestDisplayMode(mode: 'inline' | 'fullscreen'): Promise<{ mode: string }>;
+  loadAsset(assetPath: string): Promise<{ path: string; data: ArrayBuffer }>;
+  reportUnrecognized(): void;
+  reportSize(height: number, width?: number): void;
+  reportError(message: string, phase?: 'init' | 'runtime'): void;
+  dispose(): void;
+}
+
+export interface CreateSurfaceClientOptions {
+  targetWindow?: Pick<Window, 'postMessage'> | null;
+  listenWindow?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
+}
+
+/** 创建与宿主隔离框往来的客户端。 */
+export function createSurfaceClient(options: CreateSurfaceClientOptions = {}): SurfaceClient {
   const targetWindow =
     options.targetWindow !== undefined
       ? options.targetWindow
@@ -43,20 +82,18 @@ export function createSurfaceClient(options = {}) {
 
   let nextId = 1;
   let disposed = false;
-  let currentState = null;
+  let currentState: SurfaceState | null = null;
   let lastHeight = 0;
   let lastWidth = 0;
-  /** @type {Map<string, { resolve: (value: any) => void, reject: (error: Error) => void }>} */
-  const pending = new Map();
-  /** @type {Set<(state: any, patch: any) => void>} */
-  const stateListeners = new Set();
+  const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+  const stateListeners = new Set<(state: SurfaceState, patch: Partial<SurfaceState>) => void>();
 
-  function post(message) {
+  function post(message: object): void {
     if (disposed || !targetWindow) return;
     targetWindow.postMessage(message, '*');
   }
 
-  function request(method, params = {}) {
+  function request(method: string, params: object = {}): Promise<unknown> {
     if (disposed) {
       return Promise.reject(new SurfaceProtocolError('disposed', 'Surface client disposed'));
     }
@@ -67,21 +104,21 @@ export function createSurfaceClient(options = {}) {
     });
   }
 
-  let handshake = null;
+  let handshake: Promise<SurfaceReadyResult> | null = null;
 
-  function notify(method, params = {}) {
+  function notify(method: string, params: object = {}): void {
     post({ jsonrpc: '2.0', method, params });
   }
 
-  function handleMessage(event) {
+  function handleMessage(event: MessageEvent<unknown>): void {
     if (targetWindow && event.source !== targetWindow) return;
     const data = event.data;
     if (!isRecord(data) || data.jsonrpc !== '2.0') return;
 
     if (typeof data.method === 'string') {
       if (data.method === 'surface/state' && isRecord(data.params)) {
-        const patch = data.params;
-        currentState = currentState ? { ...currentState, ...patch } : { ...patch };
+        const patch: Partial<SurfaceState> = data.params;
+        currentState = { ...currentState, ...patch } as SurfaceState;
         for (const listener of [...stateListeners]) {
           listener(currentState, patch);
         }
@@ -113,14 +150,15 @@ export function createSurfaceClient(options = {}) {
     async ready() {
       handshake ??= request('surface/ready', {
         protocolVersion: SURFACE_PROTOCOL_VERSION,
-      }).then((result) => {
+      }).then((reply) => {
+        const result = reply as SurfaceReadyResult;
         if (isRecord(result) && isRecord(result.state)) {
           currentState = result.state;
         }
         return result;
       });
       const result = await handshake;
-      return isRecord(result) ? { ...result, state: currentState } : result;
+      return isRecord(result) ? ({ ...result, state: currentState } as SurfaceReadyResult) : result;
     },
 
     getState() {
@@ -150,11 +188,11 @@ export function createSurfaceClient(options = {}) {
     },
 
     async requestDisplayMode(mode) {
-      return await request('ui/request-display-mode', { mode });
+      return (await request('ui/request-display-mode', { mode })) as { mode: string };
     },
 
     async loadAsset(assetPath) {
-      return await request('surface/asset', { path: assetPath });
+      return (await request('surface/asset', { path: assetPath })) as { path: string; data: ArrayBuffer };
     },
 
     reportUnrecognized() {
@@ -193,18 +231,23 @@ export function createSurfaceClient(options = {}) {
   };
 }
 
-/**
- * 监听内容容器高度变化并去重上报，避免与宿主 iframe 高度互相触发循环。
- * @param {HTMLElement} element
- * @param {{ reportSize: (height: number, width?: number) => void }} client
- * @param {{
- *   ResizeObserverImpl?: typeof ResizeObserver,
- *   schedule?: (fn: () => void) => number | void,
- *   cancelSchedule?: (id: any) => void,
- *   isPaused?: () => boolean,
- * }} [options]
- */
-export function observeContentHeight(element, client, options = {}) {
+export interface ContentHeightHandle {
+  measure(): void;
+  reset(): void;
+  disconnect(): void;
+}
+
+/** 监听内容容器高度变化并去重上报，避免与宿主 iframe 高度互相触发循环。 */
+export function observeContentHeight(
+  element: HTMLElement,
+  client: Pick<SurfaceClient, 'reportSize'>,
+  options: {
+    ResizeObserverImpl?: typeof ResizeObserver | null;
+    schedule?: (fn: () => void) => number | void;
+    cancelSchedule?: (id: number) => void;
+    isPaused?: () => boolean;
+  } = {},
+): ContentHeightHandle {
   const ResizeObserverImpl =
     options.ResizeObserverImpl !== undefined
       ? options.ResizeObserverImpl
@@ -213,7 +256,7 @@ export function observeContentHeight(element, client, options = {}) {
         : null;
   const schedule =
     options.schedule ||
-    (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0));
+    (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn: () => void) => window.setTimeout(fn, 0));
   const cancelSchedule =
     options.cancelSchedule ||
     (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout);
@@ -221,10 +264,10 @@ export function observeContentHeight(element, client, options = {}) {
 
   let lastReported = 0;
   let scheduled = false;
-  let scheduledId = null;
+  let scheduledId: number | null = null;
   let disconnected = false;
 
-  function measureNow() {
+  function measureNow(): void {
     scheduled = false;
     scheduledId = null;
     if (disconnected || isPaused()) return;
@@ -238,14 +281,14 @@ export function observeContentHeight(element, client, options = {}) {
     client.reportSize(height);
   }
 
-  function requestMeasure() {
+  function requestMeasure(): void {
     if (disconnected || isPaused() || scheduled) return;
     scheduled = true;
     const handle = schedule(measureNow);
     if (scheduled) scheduledId = handle ?? null;
   }
 
-  let observer = null;
+  let observer: ResizeObserver | null = null;
   if (ResizeObserverImpl) {
     observer = new ResizeObserverImpl(() => {
       requestMeasure();

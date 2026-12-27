@@ -10,21 +10,21 @@ import {
 } from 'react';
 import { MermaidDiagram } from 'simple-intelligent-ui/mermaid';
 
-import { MERMAID_ASSET_PATH } from './card-state';
-import { getDiagramMessages } from './messages';
+import { MERMAID_ASSET_PATH } from './card-state.ts';
+import { getDiagramMessages } from './messages.ts';
 import {
   applyHostTheme,
   createMermaidAssetLoader,
   isChineseLocale,
   prefersReducedMotion,
   subscribeReducedMotion,
-} from './surface-host';
+} from './surface-host.ts';
 import {
   observeContentHeight,
   type ContentHeightHandle,
   type SurfaceClient,
   type SurfaceState,
-} from './surface-client.mjs';
+} from './surface-client.ts';
 
 const INTERACTIVE_ENTRY_SELECTOR = '.siu-mmd-entry.is-interactive';
 const VIEWER_SELECTOR = '.siu-mmd-viewer';

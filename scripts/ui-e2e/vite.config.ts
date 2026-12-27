@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 
 const pluginDir = process.env.UI_E2E_PLUGIN_DIR;
 if (!pluginDir) {
-  throw new Error('UI plugin E2E must be launched via pnpm run test:e2e in the plugin directory');
+  throw new Error('UI plugin E2E must be launched via pnpm test:e2e');
 }
 const harnessRoot = path.join(pluginDir, 'test/e2e');
 const agentreRoot = process.env.AGENTRE_REPO?.trim();
@@ -15,9 +15,9 @@ if (!agentreRoot) {
 }
 
 const frontendDir = path.join(agentreRoot, 'frontend');
-const { defineConfig } = await import(
+const { defineConfig } = (await import(
   pathToFileURL(path.join(frontendDir, 'node_modules/vite/dist/node/index.js')).href
-);
+)) as typeof import('vite');
 
 const require = createRequire(path.join(frontendDir, 'package.json'));
 const react = require('@vitejs/plugin-react').default ?? require('@vitejs/plugin-react');
@@ -25,7 +25,7 @@ const tailwindcss = (
   await import(pathToFileURL(require.resolve('@tailwindcss/vite')).href)
 ).default;
 
-const toPosixRelative = (target) => path.relative(harnessRoot, target).split(path.sep).join('/');
+const toPosixRelative = (target: string) => path.relative(harnessRoot, target).split(path.sep).join('/');
 
 const harnessCssPaths = {
   __AGENTRE_TAILWIND__: toPosixRelative(path.join(frontendDir, 'node_modules/tailwindcss/index.css')),
@@ -41,7 +41,7 @@ const harnessCssPaths = {
 const resolveHarnessCssPlugin = {
   name: 'agentre-harness-css',
   enforce: 'pre',
-  transform(code, id) {
+  transform(code: string, id: string) {
     if (!id.split('?')[0].endsWith('-harness.css')) return null;
     let out = code;
     for (const [token, relPath] of Object.entries(harnessCssPaths)) {
@@ -85,5 +85,5 @@ export default defineConfig({
   optimizeDeps: {
     entries: [path.join(harnessRoot, '*.html')],
   },
-  cacheDir: path.join(pluginDir, 'node_modules/.vite-ui-e2e'),
+  cacheDir: path.join(pluginDir, '../node_modules/.vite-ui-e2e'),
 });

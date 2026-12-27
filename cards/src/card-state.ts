@@ -18,7 +18,7 @@ import {
   type ReplySegment,
 } from 'simple-intelligent-ui';
 
-import type { SurfaceValues } from './surface-client.mjs';
+import type { SurfaceValues } from './surface-client.ts';
 
 export const MAX_SURFACE_MESSAGE_LENGTH = 8000;
 export const SURFACE_RECORD_ID = 'agentre-surface-card';

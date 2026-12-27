@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CardIcon, type CardImageOpen } from 'simple-intelligent-ui/react';
 
-import type { SurfacePluginMessages } from './messages';
+import type { SurfacePluginMessages } from './messages.ts';
 
 export interface ExpandedImageViewerProps {
   detail: CardImageOpen;

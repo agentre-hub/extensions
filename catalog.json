@@ -419,8 +419,8 @@
           "api": 1,
           "entry": {
             "path": "ui/index.html",
-            "sha256": "33fafbcf99fb629bc10747811a9f55623a710c13d82587c8f2a7038dbf65365c",
-            "size": 701649
+            "sha256": "c2e85c5931d0e83b3b2d01f47c8b1b69571e2e13559ebdb6c0775c5db29b4e5f",
+            "size": 679993
           },
           "assets": [
             {

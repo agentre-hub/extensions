@@ -4,8 +4,8 @@ import 'simple-intelligent-ui/styles.css';
 
 import './cards.css';
 import './diagram.css';
-import { SurfaceApp } from './surface-app';
-import { createSurfaceClient } from './surface-client.mjs';
+import { SurfaceApp } from './surface-app.tsx';
+import { createSurfaceClient } from './surface-client.ts';
 
 const container = document.getElementById('root');
 if (container) {

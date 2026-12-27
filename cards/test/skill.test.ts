@@ -2,26 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { parseReply, validateCard } from 'simple-intelligent-ui';
 import { getCardCheatsheet, getCardGuide } from 'simple-intelligent-ui/prompt';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CARDS_DIR = path.resolve(__dirname, '..');
+import { buildSkillFiles, extractGuideSection } from '../build.ts';
+
+const CARDS_DIR = path.resolve(import.meta.dirname, '..');
 const SKILL_PATH = path.join(CARDS_DIR, 'skills/cards/SKILL.md');
 const REFERENCE_PATH = path.join(CARDS_DIR, 'skills/cards/reference.md');
 const MAX_SKILL_BYTES = 12 * 1024;
 
+interface Fence {
+  lang: string;
+  body: string;
+  line: number;
+}
+
 /**
  * 解析 Markdown 中的全部顶级代码围栏（正确处理 3 个及以上的 ` 或 ~ 嵌套围栏）。
- * @param {string} markdown
- * @returns {Array<{ lang: string, body: string, line: number }>}
  */
-function extractTopLevelFences(markdown) {
+function extractTopLevelFences(markdown: string): Fence[] {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
-  const fences = [];
-  let active = null;
+  const fences: Fence[] = [];
+  let active: { char: string; len: number; lang: string; body: string[]; line: number } | null = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -52,9 +56,9 @@ function extractTopLevelFences(markdown) {
 /**
  * 找出文本中所有处于 <card>…</card> 之外的 mermaid/mmd 代码围栏。
  */
-function findBareDiagramFencesOutsideCard(text) {
+function findBareDiagramFencesOutsideCard(text: string): Fence[] {
   const parsed = parseReply(text, { streaming: false });
-  const bad = [];
+  const bad: Fence[] = [];
   for (const seg of parsed.segments) {
     if (seg.type !== 'text') continue;
     for (const fence of extractTopLevelFences(seg.text)) {
@@ -66,7 +70,7 @@ function findBareDiagramFencesOutsideCard(text) {
   return bad;
 }
 
-function assertValidExamplesAndNoBareDiagramFences(label, markdown) {
+function assertValidExamplesAndNoBareDiagramFences(label: string, markdown: string) {
   const fences = extractTopLevelFences(markdown);
   assert.ok(fences.length > 0, `${label} 应包含示例代码围栏`);
 
@@ -184,26 +188,24 @@ test('SKILL.md 与 reference.md 中的全部卡片示例均无错误通过校验
   assert.ok(refCounts.validatedCardCount >= 8, `reference.md 应至少包含 8 张卡片示例，实际 ${refCounts.validatedCardCount}`);
 });
 
-test('extractGuideSection 在目标标题缺失时抛出错误，避免静默产出不完整技能', async () => {
-  const { extractGuideSection } = await import('../scripts/build.mjs');
+test('extractGuideSection 在目标标题缺失时抛出错误，避免静默产出不完整技能', () => {
   assert.throws(
     () => extractGuideSection('# 标题\n\n## 其他章节\n内容\n', '本地计算与分步阅读'),
     /本地计算与分步阅读/,
   );
 });
 
-test('buildSkillFiles 生成结果与已提交的 SKILL.md 和 reference.md 逐字节一致', async () => {
-  const { buildSkillFiles } = await import('../scripts/build.mjs');
-  const { skillMarkdown, referenceMarkdown } = await buildSkillFiles();
+test('buildSkillFiles 生成结果与已提交的 SKILL.md 和 reference.md 逐字节一致', () => {
+  const { skillMarkdown, referenceMarkdown } = buildSkillFiles();
 
   assert.equal(
     Buffer.compare(fs.readFileSync(SKILL_PATH), Buffer.from(skillMarkdown, 'utf8')),
     0,
-    'skills/cards/SKILL.md 已过期，请运行 pnpm run build 重新生成',
+    'skills/cards/SKILL.md 已过期，请运行 pnpm build cards 重新生成',
   );
   assert.equal(
     Buffer.compare(fs.readFileSync(REFERENCE_PATH), Buffer.from(referenceMarkdown, 'utf8')),
     0,
-    'skills/cards/reference.md 已过期，请运行 pnpm run build 重新生成',
+    'skills/cards/reference.md 已过期，请运行 pnpm build cards 重新生成',
   );
 });

@@ -35,6 +35,11 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+interface Sent {
+  text: string;
+  values: Record<string, unknown>;
+}
+
 const ESTIMATE_CARD = `<card title="存储成本估算" subtitle="拖动滑块实时重算">
 <slider name="gb" label="存储容量" unit="GB" min="10" max="100" step="10" default="20" />
 <calc name="monthly" value="{gb * 2}" />
@@ -58,7 +63,7 @@ const IMAGE_CARD = `<card title="现场照片">
 ![码头](https://photos.example.test/pier.svg)
 </card>`;
 
-function pickScenarioContent(scenario) {
+function pickScenarioContent(scenario: string): string {
   if (scenario === "image") return IMAGE_CARD;
   if (scenario === "diagram") return DIAGRAM_CARD;
   if (scenario === "broken") return BROKEN_CARD;
@@ -73,14 +78,14 @@ function CardsHarness() {
   const failAsset = params.get("failAsset") === "true";
 
   const [ready, setReady] = React.useState(false);
-  const [sentMessages, setSentMessages] = React.useState([]);
-  const [requestedAssets, setRequestedAssets] = React.useState([]);
-  const [reply, setReply] = React.useState(null);
-  const [draft, setDraft] = React.useState(null);
-  const [heights, setHeights] = React.useState([]);
+  const [sentMessages, setSentMessages] = React.useState<Sent[]>([]);
+  const [requestedAssets, setRequestedAssets] = React.useState<string[]>([]);
+  const [reply, setReply] = React.useState<{ values: Sent["values"] } | null>(null);
+  const [draft, setDraft] = React.useState<Sent["values"] | null>(null);
+  const [heights, setHeights] = React.useState<number[]>([]);
 
   const loadAsset = React.useCallback(
-    async (assetPath) => {
+    async (assetPath: string) => {
       setRequestedAssets((prev) => [...prev, assetPath]);
       if (failAsset) {
         throw new Error("asset load failed");
@@ -132,7 +137,7 @@ function CardsHarness() {
   );
 }
 
-createRoot(document.getElementById("root")).render(
+createRoot(document.getElementById("root")!).render(
   <I18nextProvider i18n={i18n}>
     <CardsHarness />
   </I18nextProvider>,

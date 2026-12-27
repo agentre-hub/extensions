@@ -1,8 +1,8 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SurfaceApp } from './surface-app';
-import type { SurfaceClient, SurfaceState } from './surface-client.mjs';
+import { SurfaceApp } from './surface-app.tsx';
+import type { SurfaceClient, SurfaceState } from './surface-client.ts';
 
 vi.mock('./card-page', () => ({ CardSurfaceApp: () => <p>card page</p> }));
 vi.mock('./diagram-page', () => ({ DiagramSurfaceApp: () => <p>diagram page</p> }));

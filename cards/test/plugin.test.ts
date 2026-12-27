@@ -1,20 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { parsePluginUI, scanSkillNames, MAX_UI_ENTRY_BYTES, MAX_UI_ASSET_BYTES } from '../../scripts/ui-spec.mjs';
+import { parsePluginUI, scanSkillNames, MAX_UI_ENTRY_BYTES, MAX_UI_ASSET_BYTES } from '../../scripts/ui-spec.ts';
+import { buildCards } from '../build.ts';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CARDS_DIR = path.resolve(__dirname, '..');
+const CARDS_DIR = path.resolve(import.meta.dirname, '..');
+
+interface UISection {
+  claims: { placement: string; name: string; requiredBySkills?: string[] }[];
+}
 
 test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能与 THIRD_PARTY_LICENSES.txt 符合契约', async () => {
   const plugin = JSON.parse(fs.readFileSync(path.join(CARDS_DIR, 'plugin.json'), 'utf8'));
   assert.equal(plugin.name, 'cards');
   assert.equal(plugin.version, '0.1.0');
   const ext = plugin.extensions['com.agentrehub'];
+  const declared: UISection = ext.ui;
   assert.equal(ext.displayName, '卡片与流程图');
   assert.equal(ext.icon, './icon.svg');
   assert.equal(ext.publisher, 'Agentre');
@@ -22,14 +25,16 @@ test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能�
 
   const skillNames = await scanSkillNames(CARDS_DIR);
   assert.deepEqual(skillNames, ['cards']);
-  assert.deepEqual(ext.ui.claims.find((c) => c.name === 'card').requiredBySkills, ['cards']);
+  assert.deepEqual(declared.claims.find((c) => c.name === 'card')?.requiredBySkills, ['cards']);
 
   const { ui, errors } = await parsePluginUI(CARDS_DIR, ext.ui, { hasServer: false, skillNames });
   assert.deepEqual(errors, []);
+  assert.ok(ui);
   assert.equal(ui.api, 1);
   assert.equal(ui.entry.path, 'ui/index.html');
   assert.ok(ui.entry.size > 0 && ui.entry.size <= MAX_UI_ENTRY_BYTES, `ui/index.html 体积 ${ui.entry.size} 须在 1..1 MiB 内`);
-  assert.equal(ui.assets?.length, 1);
+  assert.ok(ui.assets);
+  assert.equal(ui.assets.length, 1);
   assert.equal(ui.assets[0].path, 'ui/mermaid.min.js');
   assert.ok(
     ui.assets[0].size > 1024 * 1024 && ui.assets[0].size <= MAX_UI_ASSET_BYTES,
@@ -67,9 +72,9 @@ test('cards plugin.json、icon.svg、ui/index.html、ui/mermaid.min.js、技能�
 
 test('cards 目录下不包含任何个人绝对路径', () => {
   const personalPathRe = new RegExp(`/(?:${['Users', 'home'].join('|')})/`);
-  const offenders = [];
+  const offenders: string[] = [];
 
-  function walk(dir) {
+  function walk(dir: string) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.name === 'node_modules' || entry.name === '.git') continue;
       const full = path.join(dir, entry.name);
@@ -88,42 +93,17 @@ test('cards 目录下不包含任何个人绝对路径', () => {
   assert.deepEqual(offenders, [], `禁止在仓库中提交个人绝对路径：${offenders.join(', ')}`);
 });
 
-test('ui/index.html、ui/mermaid.min.js、skills/cards/{SKILL,reference}.md 与 THIRD_PARTY_LICENSES.txt 构建可逐字节复现', async (t) => {
-  const esbuildPkg = path.join(CARDS_DIR, 'node_modules/esbuild/package.json');
-  if (!fs.existsSync(esbuildPkg)) {
-    t.skip('cards/node_modules 未安装，跳过本地复现构建检查');
-    return;
-  }
-  const { buildCardsUI } = await import('../scripts/build.mjs');
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentre-cards-build-'));
-  try {
-    const outFile = path.join(tmpDir, 'index.html');
-    const mermaidAssetFile = path.join(tmpDir, 'mermaid.min.js');
-    const skillFile = path.join(tmpDir, 'SKILL.md');
-    const skillReferenceFile = path.join(tmpDir, 'reference.md');
-    const licenseFile = path.join(tmpDir, 'THIRD_PARTY_LICENSES.txt');
-    await buildCardsUI({ outFile, mermaidAssetFile, skillFile, skillReferenceFile, licenseFile });
-
-    const committedHtml = fs.readFileSync(path.join(CARDS_DIR, 'ui/index.html'));
-    const rebuiltHtml = fs.readFileSync(outFile);
-    assert.equal(Buffer.compare(committedHtml, rebuiltHtml), 0, 'ui/index.html 与重新构建结果不逐字节一致，请运行 pnpm run build');
-
-    const committedMermaid = fs.readFileSync(path.join(CARDS_DIR, 'ui/mermaid.min.js'));
-    const rebuiltMermaid = fs.readFileSync(mermaidAssetFile);
-    assert.equal(Buffer.compare(committedMermaid, rebuiltMermaid), 0, 'ui/mermaid.min.js 与重新构建结果不逐字节一致');
-
-    const committedSkill = fs.readFileSync(path.join(CARDS_DIR, 'skills/cards/SKILL.md'));
-    const rebuiltSkill = fs.readFileSync(skillFile);
-    assert.equal(Buffer.compare(committedSkill, rebuiltSkill), 0, 'skills/cards/SKILL.md 与重新构建结果不逐字节一致');
-
-    const committedRef = fs.readFileSync(path.join(CARDS_DIR, 'skills/cards/reference.md'));
-    const rebuiltRef = fs.readFileSync(skillReferenceFile);
-    assert.equal(Buffer.compare(committedRef, rebuiltRef), 0, 'skills/cards/reference.md 与重新构建结果不逐字节一致');
-
-    const committedLic = fs.readFileSync(path.join(CARDS_DIR, 'THIRD_PARTY_LICENSES.txt'));
-    const rebuiltLic = fs.readFileSync(licenseFile);
-    assert.equal(Buffer.compare(committedLic, rebuiltLic), 0, 'THIRD_PARTY_LICENSES.txt 与重新构建结果不逐字节一致');
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+test('ui/index.html、ui/mermaid.min.js、skills/cards/{SKILL,reference}.md 与 THIRD_PARTY_LICENSES.txt 构建可逐字节复现', async () => {
+  const rebuilt = await buildCards();
+  assert.deepEqual(Object.keys(rebuilt), [
+    'ui/index.html',
+    'ui/mermaid.min.js',
+    'skills/cards/SKILL.md',
+    'skills/cards/reference.md',
+    'THIRD_PARTY_LICENSES.txt',
+  ]);
+  for (const [rel, content] of Object.entries(rebuilt)) {
+    const committed = fs.readFileSync(path.join(CARDS_DIR, rel));
+    assert.ok(committed.equals(Buffer.from(content)), `${rel} 与重新构建结果不逐字节一致，请运行 pnpm build cards`);
   }
 });

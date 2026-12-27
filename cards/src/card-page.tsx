@@ -17,15 +17,15 @@ import {
   MERMAID_ASSET_PATH,
   parseSurfaceCard,
   stripPasswordFields,
-} from './card-state';
-import { ExpandedImageViewer } from './image-viewer';
-import { getSurfaceMessages } from './messages';
+} from './card-state.ts';
+import { ExpandedImageViewer } from './image-viewer.tsx';
+import { getSurfaceMessages } from './messages.ts';
 import {
   applyHostTheme,
   createMermaidAssetLoader,
   prefersReducedMotion,
   subscribeReducedMotion,
-} from './surface-host';
+} from './surface-host.ts';
 import {
   observeContentHeight,
   SurfaceProtocolError,
@@ -33,7 +33,7 @@ import {
   type SurfaceClient,
   type SurfaceState,
   type SurfaceValues,
-} from './surface-client.mjs';
+} from './surface-client.ts';
 
 const SAFE_URL_RE = /^https?:\/\//i;
 const NARROW_WIDTH_PX = 480;

@@ -6,30 +6,41 @@ import {
   SurfaceProtocolError,
   createSurfaceClient,
   observeContentHeight,
-} from '../src/surface-client.mjs';
+} from '../src/surface-client.ts';
+import type { SurfaceState } from '../src/surface-client.ts';
+
+/** 页面发给宿主的消息。 */
+interface Sent {
+  jsonrpc: string;
+  id?: string;
+  method: string;
+  params: Record<string, unknown>;
+}
 
 function createFakeEndpoint() {
-  const sentToHost = [];
-  const listeners = new Set();
+  const sentToHost: Sent[] = [];
+  const listeners = new Set<EventListenerOrEventListenerObject>();
 
   const hostWindow = {
-    postMessage(data) {
+    postMessage(data: Sent) {
       sentToHost.push(data);
     },
   };
 
   const pageWindow = {
-    addEventListener(type, fn) {
+    addEventListener(type: string, fn: EventListenerOrEventListenerObject) {
       if (type === 'message') listeners.add(fn);
     },
-    removeEventListener(type, fn) {
+    removeEventListener(type: string, fn: EventListenerOrEventListenerObject) {
       if (type === 'message') listeners.delete(fn);
     },
   };
 
-  function deliverFromHost(data, source = hostWindow) {
+  function deliverFromHost(data: object, source: object = hostWindow) {
     for (const fn of [...listeners]) {
-      fn({ data, source });
+      const event = Object.assign(new Event('message'), { data, source });
+      if (typeof fn === 'function') fn(event);
+      else fn.handleEvent(event);
     }
   }
 
@@ -43,7 +54,7 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
     listenWindow: env.pageWindow,
   });
 
-  const receivedStates = [];
+  const receivedStates: { state: SurfaceState; patch: Partial<SurfaceState> }[] = [];
   client.onState((state, patch) => {
     receivedStates.push({ state, patch });
   });
@@ -96,9 +107,9 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
   });
 
   assert.equal(receivedStates.length, 1);
-  assert.equal(client.getState().content.complete, true);
-  assert.equal(client.getState().theme.colorScheme, 'dark');
-  assert.equal(client.getState().locale, 'zh-CN');
+  assert.equal(client.getState()?.content.complete, true);
+  assert.equal(client.getState()?.theme.colorScheme, 'dark');
+  assert.equal(client.getState()?.locale, 'zh-CN');
 
   // 再次握手不重复请求，草稿照旧，状态是此刻最新的
   const sentBefore = env.sentToHost.length;
@@ -110,7 +121,7 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
 
   // 请求成功（surface/send）
   const sendPromise = client.send({ text: '确认', values: { qty: 3 } });
-  const sendMsg = env.sentToHost.at(-1);
+  const sendMsg = env.sentToHost[env.sentToHost.length - 1];
   assert.equal(sendMsg.method, 'surface/send');
   assert.deepEqual(sendMsg.params, { text: '确认', values: { qty: 3 } });
   env.deliverFromHost({ jsonrpc: '2.0', id: sendMsg.id, result: {} });
@@ -118,7 +129,7 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
 
   // 请求被拒时返回带 reason 的 SurfaceProtocolError
   const refusedPromise = client.send({ text: '再发', values: {} });
-  const refusedMsg = env.sentToHost.at(-1);
+  const refusedMsg = env.sentToHost[env.sentToHost.length - 1];
   env.deliverFromHost({
     jsonrpc: '2.0',
     id: refusedMsg.id,
@@ -131,26 +142,26 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
 
   // 其余方法：draft / openLink / requestDisplayMode / loadAsset / unrecognized / error
   const draftP = client.saveDraft({ qty: 5 });
-  const draftMsg = env.sentToHost.at(-1);
+  const draftMsg = env.sentToHost[env.sentToHost.length - 1];
   assert.equal(draftMsg.method, 'surface/draft');
   env.deliverFromHost({ jsonrpc: '2.0', id: draftMsg.id, result: {} });
   await draftP;
 
   const linkP = client.openLink('https://example.com');
-  const linkMsg = env.sentToHost.at(-1);
+  const linkMsg = env.sentToHost[env.sentToHost.length - 1];
   assert.equal(linkMsg.method, 'ui/open-link');
   env.deliverFromHost({ jsonrpc: '2.0', id: linkMsg.id, result: {} });
   await linkP;
 
   const expandP = client.requestDisplayMode('fullscreen');
-  const expandMsg = env.sentToHost.at(-1);
+  const expandMsg = env.sentToHost[env.sentToHost.length - 1];
   assert.equal(expandMsg.method, 'ui/request-display-mode');
   env.deliverFromHost({ jsonrpc: '2.0', id: expandMsg.id, result: { mode: 'fullscreen' } });
   assert.deepEqual(await expandP, { mode: 'fullscreen' });
 
   const buf = new Uint8Array([1, 2, 3]).buffer;
   const assetP = client.loadAsset('assets/engine.js');
-  const assetMsg = env.sentToHost.at(-1);
+  const assetMsg = env.sentToHost[env.sentToHost.length - 1];
   assert.equal(assetMsg.method, 'surface/asset');
   env.deliverFromHost({ jsonrpc: '2.0', id: assetMsg.id, result: { path: 'assets/engine.js', data: buf } });
   const asset = await assetP;
@@ -158,10 +169,10 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
   assert.equal(asset.data.byteLength, 3);
 
   client.reportUnrecognized();
-  assert.equal(env.sentToHost.at(-1).method, 'surface/unrecognized');
+  assert.equal(env.sentToHost[env.sentToHost.length - 1].method, 'surface/unrecognized');
 
   client.reportError('boom', 'runtime');
-  assert.deepEqual(env.sentToHost.at(-1).params, { message: 'boom', phase: 'runtime' });
+  assert.deepEqual(env.sentToHost[env.sentToHost.length - 1].params, { message: 'boom', phase: 'runtime' });
 
   // reportSize 去重
   const beforeSize = env.sentToHost.length;
@@ -169,7 +180,7 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
   client.reportSize(200.9);
   client.reportSize(201);
   assert.equal(env.sentToHost.length, beforeSize + 1);
-  assert.deepEqual(env.sentToHost.at(-1).params, { height: 201 });
+  assert.deepEqual(env.sentToHost[env.sentToHost.length - 1].params, { height: 201 });
 
   // dispose 清理监听并拒绝在途请求
   const pendingP = client.openLink('https://example.com/2');
@@ -179,9 +190,9 @@ test('surface-client: 握手、状态增量合并、请求应答与拒绝原因'
 });
 
 test('observeContentHeight: 仅在高度变化时报告、支持暂停与重置、不产生循环', () => {
-  const reported = [];
+  const reported: number[] = [];
   const fakeClient = {
-    reportSize(height) {
+    reportSize(height: number) {
       reported.push(height);
     },
   };
@@ -199,19 +210,21 @@ test('observeContentHeight: 仅在高度变化时报告、支持暂停与重置�
     },
   };
 
-  let observerCb = null;
+  let observerCb: (() => void) | null = null;
+  const notifyResize = () => observerCb?.();
   class FakeResizeObserver {
-    constructor(cb) {
-      observerCb = cb;
+    constructor(cb: ResizeObserverCallback) {
+      observerCb = () => cb([], this);
     }
     observe() {}
+    unobserve() {}
     disconnect() {
       observerCb = null;
     }
   }
 
   let paused = false;
-  const handle = observeContentHeight(el, fakeClient, {
+  const handle = observeContentHeight(el as HTMLElement, fakeClient, {
     ResizeObserverImpl: FakeResizeObserver,
     schedule: (fn) => fn(),
     isPaused: () => paused,
@@ -219,20 +232,20 @@ test('observeContentHeight: 仅在高度变化时报告、支持暂停与重置�
 
   assert.deepEqual(reported, [140]);
   // 相同高度重复触发不会重复上报
-  observerCb();
-  observerCb();
+  notifyResize();
+  notifyResize();
   assert.deepEqual(reported, [140]);
 
   // 高度变化时上报一次
   currentHeight = 260;
-  observerCb();
-  observerCb();
+  notifyResize();
+  notifyResize();
   assert.deepEqual(reported, [140, 260]);
 
   // 暂停期间不上报
   paused = true;
   currentHeight = 900;
-  observerCb();
+  notifyResize();
   assert.deepEqual(reported, [140, 260]);
 
   // 恢复并 reset 后重新上报当前高度

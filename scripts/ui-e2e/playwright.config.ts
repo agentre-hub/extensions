@@ -1,22 +1,13 @@
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-const agentreRoot = process.env.AGENTRE_REPO?.trim();
-if (!agentreRoot) {
-  throw new Error(
-    'AGENTRE_REPO environment variable is required (path to an agentre checkout with e2e dependencies installed).',
-  );
-}
-const { defineConfig, devices } = await import(
-  pathToFileURL(path.join(agentreRoot, 'e2e/node_modules/@playwright/test/index.mjs')).href
-);
+import { defineConfig, devices } from '@playwright/test';
 
 const pluginDir = process.env.UI_E2E_PLUGIN_DIR;
 const baseURL = process.env.UI_E2E_BASE_URL;
 const outputDir = process.env.UI_E2E_OUTPUT_DIR;
 
 if (!pluginDir || !baseURL || !outputDir) {
-  throw new Error('UI plugin E2E must be launched via pnpm run test:e2e in the plugin directory');
+  throw new Error('UI plugin E2E must be launched via pnpm test:e2e');
 }
 
 export default defineConfig({

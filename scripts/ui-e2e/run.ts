@@ -1,27 +1,28 @@
-// 界面插件浏览器测试的共用入口，由各插件目录下的 pnpm run test:e2e 启动：
-// 用 agentre 检出里的 Vite 起测试页，再用其中的 Playwright 运行该插件的 test/e2e/*.spec.tsx。
+// 界面插件浏览器测试的入口：node scripts/ui-e2e/run.ts <插件目录> [Playwright 参数…]
+// 用 agentre 检出里的 Vite 起测试页（页面要用它的 SurfaceFrame 组件），再运行插件的 test/e2e/*.spec.tsx。
 
 import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const pluginDir = process.cwd();
-const pluginName = path.basename(pluginDir);
-const agentreRoot = process.env.AGENTRE_REPO?.trim();
+const here = import.meta.dirname;
+const repoRoot = path.resolve(here, '../..');
+const [pluginName, ...playwrightArgs] = process.argv.slice(2);
+const pluginDir = path.join(repoRoot, pluginName);
+const agentreRoot = process.env.AGENTRE_REPO?.trim() ?? '';
 if (!agentreRoot) {
   console.error(
-    'AGENTRE_REPO environment variable is required (path to an agentre checkout with frontend and e2e dependencies installed).',
+    'AGENTRE_REPO environment variable is required (path to an agentre checkout with frontend dependencies installed).',
   );
   process.exit(1);
 }
-const playwrightCli = path.join(agentreRoot, 'e2e/node_modules/@playwright/test/cli.js');
+const playwrightCli = path.join(repoRoot, 'node_modules/@playwright/test/cli.js');
 const viteBin = path.join(agentreRoot, 'frontend/node_modules/.bin/vite');
 
-function reservePort() {
+function reservePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = createServer();
     srv.unref();
@@ -34,7 +35,7 @@ function reservePort() {
   });
 }
 
-async function waitForUrl(url, timeoutMs = 20_000) {
+async function waitForUrl(url: string, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -48,14 +49,14 @@ async function waitForUrl(url, timeoutMs = 20_000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function waitExit(child) {
+function waitExit(child: ChildProcess): Promise<number> {
   return new Promise((resolve) => {
-    child.once('error', (err) => resolve({ code: 1, err }));
-    child.once('exit', (code, signal) => resolve({ code: code ?? 1, signal }));
+    child.once('error', () => resolve(1));
+    child.once('exit', (code) => resolve(code ?? 1));
   });
 }
 
-async function main() {
+async function main(): Promise<void> {
   if (!fs.existsSync(playwrightCli)) {
     throw new Error(`Playwright CLI not found at ${playwrightCli}`);
   }
@@ -69,15 +70,15 @@ async function main() {
 
   const port = await reservePort();
   const baseURL = `http://127.0.0.1:${port}`;
-  let vite = null;
-  let failure = null;
+  let vite: ChildProcess | null = null;
+  let failure: unknown = null;
 
   try {
     vite = spawn(
       viteBin,
       [
         '--config',
-        path.join(here, 'vite.config.mjs'),
+        path.join(here, 'vite.config.ts'),
         '--host',
         '127.0.0.1',
         '--port',
@@ -92,14 +93,14 @@ async function main() {
     );
 
     let viteLogs = '';
-    vite.stdout.on('data', (d) => { viteLogs += d.toString(); });
-    vite.stderr.on('data', (d) => { viteLogs += d.toString(); });
+    vite.stdout?.on('data', (d: Buffer) => { viteLogs += d.toString(); });
+    vite.stderr?.on('data', (d: Buffer) => { viteLogs += d.toString(); });
 
     const viteExit = waitExit(vite);
     await Promise.race([
       waitForUrl(baseURL),
-      viteExit.then((res) => {
-        throw new Error(`Vite exited early (code ${res.code}):\n${viteLogs}`);
+      viteExit.then((code) => {
+        throw new Error(`Vite exited early (code ${code}):\n${viteLogs}`);
       }),
     ]);
 
@@ -109,16 +110,14 @@ async function main() {
         playwrightCli,
         'test',
         '--config',
-        path.join(here, 'playwright.config.mjs'),
-        ...process.argv.slice(2),
+        path.join(here, 'playwright.config.ts'),
+        ...playwrightArgs,
       ],
       {
-        cwd: path.join(agentreRoot, 'e2e'),
+        cwd: repoRoot,
         stdio: 'inherit',
         env: {
           ...process.env,
-          NODE_PATH: path.join(agentreRoot, 'e2e/node_modules'),
-          AGENTRE_REPO: agentreRoot,
           UI_E2E_PLUGIN_DIR: pluginDir,
           UI_E2E_BASE_URL: baseURL,
           UI_E2E_OUTPUT_DIR: outputDir,
@@ -126,9 +125,9 @@ async function main() {
       },
     );
 
-    const pwResult = await waitExit(pw);
-    if (pwResult.code !== 0) {
-      throw new Error(`Playwright exited with code ${pwResult.code}`);
+    const pwCode = await waitExit(pw);
+    if (pwCode !== 0) {
+      throw new Error(`Playwright exited with code ${pwCode}`);
     }
   } catch (err) {
     failure = err;

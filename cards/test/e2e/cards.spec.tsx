@@ -1,16 +1,7 @@
-import { createRequire } from "node:module";
-import path from "node:path";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-const agentreRoot = process.env.AGENTRE_REPO?.trim();
-if (!agentreRoot) {
-  throw new Error(
-    "AGENTRE_REPO environment variable is required (path to an agentre checkout with e2e dependencies installed).",
-  );
-}
-const require = createRequire(path.join(agentreRoot, "e2e/package.json"));
-const { expect, test } = require("@playwright/test");
-
-const innerFrame = (page: any) =>
+const innerFrame = (page: Page) =>
   page.frameLocator("iframe").frameLocator("#agentre-sandbox-inner");
 
 test("built ui/index.html inside real SurfaceFrame: drag slider recalculates, click button sends exactly one message, frozen after reply", async ({
