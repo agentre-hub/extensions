@@ -1,0 +1,156 @@
+/* 颜色取自 Agentre 的变量，内嵌时由宿主写在根元素上；它没给的背景与边框在这里定。 */
+:root {
+  color-scheme: light dark;
+  --foreground: #18181b;
+  --muted-foreground: #65656d;
+  --primary: #3b6896;
+  --primary-soft: #eef4fa;
+  --surface: #ffffff;
+  --line: #e4e4e7;
+  --on-primary: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --foreground: #e8e8e9;
+    --muted-foreground: #909399;
+    --primary: #5b8dbf;
+    --primary-soft: #1a2738;
+    --surface: #202122;
+    --line: #2d2e31;
+    --on-primary: #0a1420;
+  }
+}
+:root[data-theme="dark"] {
+  --surface: #202122;
+  --line: #2d2e31;
+  --on-primary: #0a1420;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #000;
+  color: var(--foreground);
+  font: 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+button, textarea { font: inherit; color: inherit; }
+svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* ---------- 画面 ---------- */
+#stage { position: relative; flex: 1; min-height: 0; background: #000; }
+#screen, .layer { position: absolute; inset: 0; }
+/* 第一帧到之前先藏着：下面还留着断线前的画面。 */
+.layer[data-waiting] { visibility: hidden; }
+.kept { display: flex; overflow: auto; }
+.kept canvas { margin: auto; width: 100%; height: 100%; object-fit: contain; }
+[data-actual-size] .kept canvas { width: auto; height: auto; flex: none; }
+#stage[data-lost] .kept { filter: grayscale(1) brightness(.6); }
+#stage canvas:focus-visible { outline: none; }
+#stage[data-controlling]::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--primary); pointer-events: none; }
+/* 滚轮归远端用，系统自动隐藏的滚动条在这里等于没有。 */
+#screen ::-webkit-scrollbar { width: 12px; height: 12px; background: #1c1c1f; }
+#screen ::-webkit-scrollbar-thumb { background: #6b6b73; border: 3px solid #1c1c1f; border-radius: 6px; }
+#screen ::-webkit-scrollbar-corner { background: #1c1c1f; }
+
+/* ---------- 提示 ---------- */
+.notice, .pill { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--surface); border-radius: 8px; }
+.notice { display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: min(340px, calc(100% - 24px)); padding: 16px 20px; text-align: center; overflow-wrap: anywhere; }
+.notice h1 { font-size: 13px; font-weight: 600; }
+.notice p { color: var(--muted-foreground); }
+.notice p:empty { display: none; }
+#connecting { flex-direction: row; padding: 8px 12px; }
+.pill { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 6px 6px 6px 12px; }
+.spinner { flex: none; width: 14px; height: 14px; border: 2px solid var(--muted-foreground); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* ---------- 按钮 ---------- */
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; white-space: nowrap; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--primary-soft); color: var(--primary); }
+button.primary { padding: 0 12px; background: var(--primary); color: var(--on-primary); }
+button.primary:focus-visible { outline-color: var(--foreground); }
+/* 触屏点过之后悬停状态会一直留着，盖住选中的底色。 */
+@media (hover: hover) {
+  button:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+  button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
+}
+.pill button { font-weight: 600; }
+
+/* ---------- 工具条 ---------- */
+#toolbar { display: flex; align-items: center; gap: 2px; min-height: 36px; padding: 4px 6px; border-top: 1px solid var(--line); background: var(--surface); }
+#keyboard { min-width: 0; margin-left: auto; padding: 0 4px; overflow: hidden; color: var(--muted-foreground); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+#keyboard[data-remote] { color: var(--primary); }
+@container (max-width: 600px) {
+  /* 只留图标；文字仍给读屏，悬停有提示。 */
+  #toolbar button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container (max-width: 340px) {
+  #keyboard[data-remote] #keyboard-owner { display: none; }
+}
+
+/* ---------- 浮层 ---------- */
+.popup { position: absolute; bottom: 44px; left: 8px; z-index: 1; max-width: calc(100% - 16px); max-height: calc(100% - 56px); overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
+#combos-menu { display: grid; min-width: 160px; }
+#combos-menu button { justify-content: flex-start; }
+#clipboard-panel { display: grid; gap: 8px; width: 340px; padding: 8px 12px 12px; }
+#clipboard-panel header { display: flex; align-items: center; justify-content: space-between; margin-right: -4px; }
+#clipboard-panel h2 { font-size: 13px; font-weight: 600; }
+#clipboard-panel textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: none; resize: vertical; }
+#clipboard-panel p { color: var(--muted-foreground); }
+#clipboard-note:empty { display: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.check { display: flex; align-items: center; gap: 6px; }
+.check input { accent-color: var(--primary); margin: 0; }
+
+/* ---------- 触屏 ---------- */
+[data-touch] body {
+  /* 左右是横屏时的刘海。底部与顶部内嵌时已由宿主让开。 */
+  padding-right: env(safe-area-inset-right);
+  padding-left: env(safe-area-inset-left);
+  touch-action: manipulation;
+}
+[data-touch]:not([data-embedded]) body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+/* 软键盘盖住了底部那条，再让就白占地方。 */
+[data-touch][data-typing]:not([data-embedded]) body { padding-bottom: 0; }
+[data-touch] #screen { overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+[data-touch] button { min-width: 44px; min-height: 44px; }
+/* 小于 16px 时 iOS 聚焦会放大页面。 */
+[data-touch] textarea { font-size: 16px; }
+[data-touch] #keyboard { display: none; }
+[data-touch] #toolbar { justify-content: space-around; }
+[data-touch] #toolbar button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-touch] .popup { bottom: calc(60px + env(safe-area-inset-bottom)); max-height: calc(100% - 72px); }
+/* 打字时高度最紧，让出工具条；收起键盘就回来。 */
+[data-typing] #toolbar { display: none; }
+
+#touch-tools, #touch-keys { background: var(--surface); }
+#touch-tools { position: relative; display: flex; justify-content: space-around; padding: 2px 6px; border-top: 1px solid var(--line); }
+#touch-keys { display: flex; gap: 6px; padding: 2px 8px 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
+#touch-keys::-webkit-scrollbar { display: none; }
+/* 露出半个，看得出还能往后滑。 */
+#touch-keys button { flex: 0 0 calc((100% - 36px) / 6.5); max-width: 72px; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+#touch-keys button:active:not(:disabled) { background: color-mix(in srgb, var(--foreground) 20%, transparent); }
+#touch-keys button[aria-pressed="true"] { background: var(--primary-soft); }
+#touch-keys button[data-locked] { background: var(--primary); color: var(--on-primary); }
+/* 看不见但要真的能聚焦，而且在可视范围里，否则 iOS 会滚动页面去找它。 */
+#soft-input { position: absolute; bottom: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; pointer-events: none; }
+
+/* 横放的手机：工具移到侧边，高度留给画面；按键条打字时才出来。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  [data-touch] body { display: grid; grid-template: "stage tools" auto "stage bar" minmax(0, 1fr) "keys bar" auto / minmax(0, 1fr) auto; }
+  [data-touch] #stage { grid-area: stage; }
+  [data-touch] #touch-tools { grid-area: tools; flex-direction: column; padding: 4px 6px 0; border: 0; }
+  [data-touch] #touch-tools button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-touch] #toolbar { grid-area: bar; flex-direction: column; justify-content: flex-start; padding: 0 6px; border: 0; overflow-y: auto; scrollbar-width: none; }
+  [data-touch] #touch-keys { grid-area: keys; }
+  [data-touch]:not([data-typing]) #touch-keys { display: none; }
+  [data-touch] .popup { right: calc(64px + env(safe-area-inset-right)); bottom: 8px; left: auto; max-height: calc(100% - 16px); }
+}

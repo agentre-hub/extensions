@@ -45,7 +45,8 @@ Agentre 按 `plugin.json` 的 `version` 是否变化判断插件有没有更新�
 ├── browser/              # 官方插件：本机浏览器
 ├── database/             # 官方插件：数据库查询
 ├── cards/                # 官方界面插件：卡片与流程图
-└── status-panel/         # 官方应用：状态面板
+├── status-panel/         # 官方应用：状态面板
+└── remote-desktop/       # 官方应用：远程桌面
 ```
 
 带本地程序的扩展里，`src/server.ts` 是入口，`dist/server.mjs` 是产物，`mcp.json` 或 `app.json` 指向产物；`linear` 只有清单，没有代码。新增这类扩展时，把目录名加进 `scripts/build.ts` 的 `SERVERS`。
@@ -77,3 +78,4 @@ Agentre 按 `plugin.json` 的 `version` 是否变化判断插件有没有更新�
 ### 应用（Apps）
 
 - `status-panel`：定时巡检网址可用性、展示 24 小时历史趋势，支持经 `agrctl` 请 agent 协助排查，并对分享访客自动提供只读视图。
+- `remote-desktop`：在对话旁边查看并操作一台 VNC 桌面，支持无密码与 VNC 密码验证；只接受经 Agentre 打开的请求，不能分享。

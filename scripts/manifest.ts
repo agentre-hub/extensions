@@ -66,6 +66,8 @@ export interface AppDoc {
   autostart?: boolean;
   usesAgents?: boolean;
   visitorAware?: boolean;
+  shareable?: unknown;
+  panel?: { defaultSlot?: string; follow?: unknown; permissions?: unknown } | null;
   config?: ConfigDoc;
 }
 
