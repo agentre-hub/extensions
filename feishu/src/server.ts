@@ -1,14 +1,15 @@
 // 飞书官方插件入口：提供隐藏的 agentre_events 工具并维护飞书长连接。
 
-import { serve } from './lib/mcp-stdio.mjs';
-import { createFeishuRuntime } from './feishu-client.mjs';
+import { errorInfo } from '../../lib/errors.ts';
+import { serve } from '../../lib/mcp-stdio.ts';
+import { createFeishuRuntime } from './feishu-client.ts';
 
 const appId = (process.env.FEISHU_APP_ID || '').trim();
 const appSecret = (process.env.FEISHU_APP_SECRET || '').trim();
 const apiBase = (process.env.FEISHU_API_BASE || '').trim() || undefined;
 const dataDir = (process.env.PLUGIN_DATA || '').trim();
 
-let runtime = null;
+let runtime: ReturnType<typeof createFeishuRuntime> | null = null;
 let startupError = '';
 
 if (appId && appSecret) {
@@ -16,7 +17,7 @@ if (appId && appSecret) {
     runtime = createFeishuRuntime({ appId, appSecret, apiBase, dataDir });
     runtime.start();
   } catch (err) {
-    startupError = err?.message || '初始化飞书插件失败';
+    startupError = errorInfo(err).message || '初始化飞书插件失败';
     process.stderr.write(`[feishu] ERROR: ${startupError}\n`);
   }
 }

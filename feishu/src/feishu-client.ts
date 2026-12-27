@@ -1,14 +1,17 @@
 // 飞书长连接（WebSocket + pbbp2）与 OpenAPI 客户端实现。
 
-import { createAgrctl } from './lib/agrctl.mjs';
+import { createAgrctl } from '../../lib/agrctl.ts';
 import {
   createBridge,
   createLogger,
   createStateStore,
   formatEventText,
   splitMessage,
-} from './lib/bridge.mjs';
-import { markdownToFeishuCard } from './lib/markdown.mjs';
+} from '../../lib/bridge.ts';
+import type { BridgeOptions, ChoiceMenu, Id, SentMessage, SessionRef } from '../../lib/bridge.ts';
+import { errorInfo, HttpError } from '../../lib/errors.ts';
+import type { AgentreEvent } from '../../lib/events.ts';
+import { markdownToFeishuCard } from '../../lib/markdown.ts';
 import {
   FRAME_METHOD_CONTROL,
   FRAME_METHOD_DATA,
@@ -16,19 +19,136 @@ import {
   decodeFrame,
   encodeFrame,
   headersToMap,
-} from './pbbp2.mjs';
+} from './pbbp2.ts';
+import type { Frame } from './pbbp2.ts';
 
 const DEFAULT_API_BASE = 'https://open.feishu.cn';
 const FEISHU_TEXT_MAX_LEN = 4000;
 const FEISHU_CARD_MD_MAX_LEN = 8000;
 const CARD_ACK_BUDGET_MS = 2500;
 const DEFAULT_REACTION_MAX_MS = 10 * 60 * 1000;
-const TOKEN_EXPIRED_CODES = new Set([99991663, 99991664, 99991668]);
+const TOKEN_EXPIRED_CODES = new Set<number | undefined>([99991663, 99991664, 99991668]);
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-function buildInteractiveCard(event, shortId, resolvedStatus = '') {
+interface CardText {
+  tag: 'plain_text' | 'lark_md';
+  content: string;
+}
+
+/** 按钮携带的值，点击后由飞书原样送回。 */
+interface ActionValue {
+  kind: 'a' | 'q' | 'ag' | 'ss';
+  sid: string;
+  act?: 'y' | 'n';
+  idx?: number;
+}
+
+interface CardButton {
+  tag: 'button';
+  text: CardText;
+  type: 'primary' | 'default' | 'danger';
+  value: ActionValue;
+}
+
+type CardElement =
+  | { tag: 'div'; text: CardText }
+  | { tag: 'note'; elements: CardText[] }
+  | { tag: 'action'; actions: CardButton[] }
+  | { tag: 'markdown'; content: string };
+
+interface Card {
+  config: { wide_screen_mode: boolean };
+  header?: { template: string; title: CardText };
+  elements: CardElement[];
+}
+
+/** 按钮回调的 ACK 内容：提示与更新后的卡片。 */
+interface CardActionReply {
+  toast: { type: 'success' | 'info' | 'warning'; content: string };
+  card?: { type: 'raw'; data: Card };
+}
+
+/** 长连接参数，单位为秒。 */
+interface WsClientConfig {
+  PingInterval?: number;
+  ReconnectInterval?: number;
+  ReconnectNonce?: number;
+  ReconnectCount?: number;
+}
+
+interface WsEndpoint {
+  URL: string;
+  ClientConfig?: WsClientConfig;
+}
+
+/** 二进制帧的几种载体；文本帧没有 arrayBuffer 方法。 */
+type SocketData = ArrayBuffer | ArrayBufferView | { arrayBuffer?: () => Promise<ArrayBuffer> } | null;
+
+interface TokenReply {
+  code?: number;
+  msg?: string;
+  tenant_access_token?: string;
+  expire?: number;
+}
+
+interface OpenApiData {
+  message_id?: string;
+  reaction_id?: string;
+}
+
+interface OpenApiReply {
+  code?: number;
+  msg?: string;
+  data?: OpenApiData;
+}
+
+interface ImMessage {
+  message_id?: string;
+  parent_id?: string;
+  root_id?: string;
+  chat_id?: string;
+  chat_type?: string;
+  message_type?: string;
+  content?: string;
+}
+
+/** 长连接送来的事件：收到消息，或点击了卡片按钮。 */
+interface EventEnvelope {
+  header?: { event_type?: string };
+  event?: {
+    sender?: { sender_type?: string; sender_id?: { open_id?: string; user_id?: string } };
+    message?: ImMessage;
+    operator?: { open_id?: string; user_id?: string };
+    context?: { open_chat_id?: string };
+    action?: { value?: RawActionValue };
+  };
+}
+
+type RawActionValue = Partial<Record<keyof ActionValue, unknown>> | null;
+
+interface CardAction {
+  shortId: string;
+  action: 'select_agent' | 'select_session' | 'allow' | 'deny' | 'option';
+  optionIndex?: number;
+}
+
+/** 获取长连接地址失败。 */
+class WsEndpointError extends Error {
+  retryable: boolean;
+
+  constructor(message: string, retryable: boolean) {
+    super(message);
+    this.retryable = retryable;
+  }
+}
+
+function isRetryable(err: unknown): boolean {
+  return !(err instanceof WsEndpointError) || err.retryable;
+}
+
+function buildInteractiveCard(event: AgentreEvent | null, shortId: string, resolvedStatus = ''): Card {
   const pending = event?.pending;
   const isQuestion = pending?.type === 'question';
   const titleText = isQuestion ? '等待回答' : '等待审批';
@@ -36,9 +156,9 @@ function buildInteractiveCard(event, shortId, resolvedStatus = '') {
     ? 'grey'
     : (isQuestion ? 'blue' : 'orange');
 
-  const lines = [];
+  const lines: string[] = [];
   if (event?.title) lines.push(`**会话**：${event.title}`);
-  const meta = [];
+  const meta: string[] = [];
   if (event?.agent?.name) meta.push(`Agent：${event.agent.name}`);
   if (event?.device?.name) meta.push(`设备：${event.device.name}`);
   if (meta.length > 0) lines.push(meta.join(' · '));
@@ -46,7 +166,7 @@ function buildInteractiveCard(event, shortId, resolvedStatus = '') {
   if (pending?.summary) lines.push(`**内容**：${pending.summary}`);
   if (event?.url) lines.push(`[打开会话](${event.url})`);
 
-  const elements = [
+  const elements: CardElement[] = [
     {
       tag: 'div',
       text: {
@@ -103,14 +223,14 @@ function buildInteractiveCard(event, shortId, resolvedStatus = '') {
   };
 }
 
-function parseRetryAfterMs(headerVal) {
+function parseRetryAfterMs(headerVal: string | null): number {
   if (!headerVal) return 1000;
   const sec = Number(headerVal);
   if (Number.isFinite(sec) && sec >= 0) return Math.min(sec * 1000, 30000);
   return 1000;
 }
 
-function buildAnswerCard(markdownBody) {
+function buildAnswerCard(markdownBody: string): Card {
   const content = markdownToFeishuCard(markdownBody || '').trim() || '（本轮无文本输出）';
   return {
     config: { wide_screen_mode: true },
@@ -123,9 +243,15 @@ function buildAnswerCard(markdownBody) {
   };
 }
 
-function buildChoicesCard(title, prompt, kind, choices, selectedText = '') {
+function buildChoicesCard(
+  title: string,
+  prompt: string,
+  kind: ChoiceMenu['kind'],
+  choices: ChoiceMenu['choices'],
+  selectedText = '',
+): Card {
   const valueKind = kind === 'agents' ? 'ag' : 'ss';
-  const elements = [
+  const elements: CardElement[] = [
     {
       tag: 'div',
       text: { tag: 'lark_md', content: selectedText || prompt },
@@ -152,7 +278,7 @@ function buildChoicesCard(title, prompt, kind, choices, selectedText = '') {
   };
 }
 
-function parseActionValue(val) {
+function parseActionValue(val: RawActionValue | undefined): CardAction | null {
   if (!val || typeof val !== 'object') return null;
   const sid = typeof val.sid === 'string' ? val.sid : '';
   if (!sid) return null;
@@ -171,15 +297,32 @@ function parseActionValue(val) {
   return null;
 }
 
+export interface FeishuRuntimeOptions {
+  appId: string;
+  appSecret: string;
+  apiBase?: string;
+  dataDir?: string;
+  nodeMajor?: number;
+  WebSocketImpl?: typeof WebSocket;
+  reactionMaxMs?: number;
+  deliveryBackoffBaseMs?: number;
+  deliveryBackoffMaxMs?: number;
+  deliveryMaxAgeMs?: number;
+  stderr?: { write(chunk: string): unknown };
+  agrctl?: BridgeOptions['agrctl'];
+  agrctlEnv?: NodeJS.ProcessEnv;
+}
+
 /**
  * 创建飞书插件运行时。
  */
-export function createFeishuRuntime(opts) {
+export function createFeishuRuntime(opts: FeishuRuntimeOptions) {
   const nodeMajor = opts.nodeMajor ?? Number(process.versions.node.split('.')[0]);
-  const WebSocketCtor = 'WebSocketImpl' in opts ? opts.WebSocketImpl : globalThis.WebSocket;
-  if (nodeMajor < 22 || typeof WebSocketCtor !== 'function') {
+  const WebSocketImpl = 'WebSocketImpl' in opts ? opts.WebSocketImpl : globalThis.WebSocket;
+  if (nodeMajor < 22 || typeof WebSocketImpl !== 'function') {
     throw new Error('飞书长连接插件需要 Node.js 22 或更高版本（内置 WebSocket 支持）。');
   }
+  const WebSocketCtor: typeof WebSocket = WebSocketImpl;
 
   const appId = String(opts.appId || '').trim();
   const appSecret = String(opts.appSecret || '').trim();
@@ -200,10 +343,10 @@ export function createFeishuRuntime(opts) {
   let tokenExpiresAt = 0;
 
   let stopped = false;
-  let ws = null;
+  let ws: WebSocket | null = null;
   let serviceId = 0;
-  let pingTimer = null;
-  let reconnectTimer = null;
+  let pingTimer: NodeJS.Timeout | null = null;
+  let reconnectTimer: NodeJS.Timeout | null = null;
   let reconnectAttempts = 0;
   let wsConfig = {
     pingIntervalMs: 120000,
@@ -213,12 +356,19 @@ export function createFeishuRuntime(opts) {
   };
 
   // 记录某次按钮回调是否已通过 WS ACK 直接返回新卡片，避免重复 PATCH
-  const ackedCardShortIds = new Set();
+  const ackedCardShortIds = new Set<string>();
   // 记录每个聊天当前挂在用户消息上的「正在处理」表情反应，便于回合结束后移除
-  const reactionsByChat = new Map();
+  const reactionsByChat = new Map<string, {
+    conversationId: string;
+    userMessageId: string;
+    /** 添加成功后的反应 ID，失败时为空字符串 */
+    addPromise: Promise<string>;
+    maxTimer: NodeJS.Timeout;
+    removed: boolean;
+  }>();
   const reactionMaxMs = opts.reactionMaxMs ?? DEFAULT_REACTION_MAX_MS;
 
-  function applyClientConfig(cfg) {
+  function applyClientConfig(cfg: WsClientConfig | null | undefined): void {
     if (!cfg || typeof cfg !== 'object') return;
     if (typeof cfg.PingInterval === 'number' && cfg.PingInterval > 0) {
       wsConfig.pingIntervalMs = Math.max(20, cfg.PingInterval * 1000);
@@ -234,7 +384,7 @@ export function createFeishuRuntime(opts) {
     }
   }
 
-  async function fetchTenantAccessToken(forceRefresh = false) {
+  async function fetchTenantAccessToken(forceRefresh = false): Promise<string> {
     if (!forceRefresh && tenantToken && Date.now() < tokenExpiresAt - 60000) {
       return tenantToken;
     }
@@ -243,7 +393,7 @@ export function createFeishuRuntime(opts) {
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
     });
-    const data = await res.json().catch(() => ({}));
+    const data: TokenReply = await res.json().catch(() => ({}));
     if (!res.ok || data.code !== 0 || !data.tenant_access_token) {
       const msg = logger.redact(data.msg || `HTTP ${res.status}`);
       throw new Error(`获取飞书 tenant_access_token 失败（code=${data.code ?? res.status}）：${msg}`);
@@ -255,7 +405,7 @@ export function createFeishuRuntime(opts) {
     return tenantToken;
   }
 
-  async function callOpenApi(method, apiPath, body) {
+  async function callOpenApi(method: string, apiPath: string, body?: object): Promise<OpenApiData> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const token = await fetchTenantAccessToken(attempt > 0 && tenantToken === '');
       const res = await fetch(`${apiBase}${apiPath}`, {
@@ -274,13 +424,10 @@ export function createFeishuRuntime(opts) {
           await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }
-        const err = new Error(`飞书 API ${apiPath} 限流（429）`);
-        err.status = 429;
-        err.retryAfterMs = waitMs;
-        throw err;
+        throw new HttpError(`飞书 API ${apiPath} 限流（429）`, { status: 429, retryAfterMs: waitMs });
       }
 
-      const data = await res.json().catch(() => ({}));
+      const data: OpenApiReply = await res.json().catch(() => ({}));
       if ((res.status === 401 || TOKEN_EXPIRED_CODES.has(data.code)) && attempt < 2) {
         tenantToken = '';
         tokenExpiresAt = 0;
@@ -289,8 +436,10 @@ export function createFeishuRuntime(opts) {
 
       if (!res.ok || (data.code !== undefined && data.code !== 0)) {
         const msg = logger.redact(data.msg || `HTTP ${res.status}`);
-        const err = new Error(`飞书 API ${apiPath} 失败（code=${data.code ?? res.status}）：${msg}`);
-        err.status = res.status;
+        const err = new HttpError(
+          `飞书 API ${apiPath} 失败（code=${data.code ?? res.status}）：${msg}`,
+          { status: res.status },
+        );
         if (res.ok && data.code !== undefined && data.code !== 0) {
           err.permanent = true;
         }
@@ -301,9 +450,13 @@ export function createFeishuRuntime(opts) {
     throw new Error(`飞书 API ${apiPath} 重试次数耗尽`);
   }
 
-  async function sendTextMessage(chatId, text, sessionForChunks = null) {
+  async function sendTextMessage(
+    chatId: string,
+    text: string,
+    sessionForChunks: SessionRef | null = null,
+  ): Promise<SentMessage | null> {
     const chunks = splitMessage(text, FEISHU_TEXT_MAX_LEN);
-    let lastMsgId = null;
+    let lastMsgId: string | null = null;
     for (const chunk of chunks) {
       const data = await callOpenApi('POST', '/open-apis/im/v1/messages?receive_id_type=chat_id', {
         receive_id: String(chatId),
@@ -320,7 +473,11 @@ export function createFeishuRuntime(opts) {
     return lastMsgId ? { messageId: lastMsgId } : null;
   }
 
-  async function sendCardMessage(chatId, card, sessionForChunks = null) {
+  async function sendCardMessage(
+    chatId: string,
+    card: Card,
+    sessionForChunks: SessionRef | null = null,
+  ): Promise<SentMessage | null> {
     const data = await callOpenApi('POST', '/open-apis/im/v1/messages?receive_id_type=chat_id', {
       receive_id: String(chatId),
       msg_type: 'interactive',
@@ -332,7 +489,7 @@ export function createFeishuRuntime(opts) {
     return data.message_id ? { messageId: data.message_id } : null;
   }
 
-  function removeReactionEntry(chatKey) {
+  function removeReactionEntry(chatKey: string): void {
     const entry = reactionsByChat.get(chatKey);
     if (!entry) return;
     reactionsByChat.delete(chatKey);
@@ -346,13 +503,17 @@ export function createFeishuRuntime(opts) {
           'DELETE',
           `/open-apis/im/v1/messages/${encodeURIComponent(entry.userMessageId)}/reactions/${encodeURIComponent(reactionId)}`,
         ).catch((err) => {
-          logger.warn(`移除飞书消息反应失败：${err?.message || err}`);
+          logger.warn(`移除飞书消息反应失败：${errorInfo(err).message || err}`);
         });
       })
       .catch(() => {});
   }
 
-  function startTyping({ chatId, conversationId, userMessageId }) {
+  function startTyping({ chatId, conversationId, userMessageId }: {
+    chatId: string;
+    conversationId: string;
+    userMessageId?: Id;
+  }): void {
     if (!chatId || stopped) return;
     const key = String(chatId);
     const existing = reactionsByChat.get(key);
@@ -374,7 +535,7 @@ export function createFeishuRuntime(opts) {
     )
       .then((data) => data?.reaction_id || '')
       .catch((err) => {
-        logger.warn(`添加飞书消息反应失败：${err?.message || err}`);
+        logger.warn(`添加飞书消息反应失败：${errorInfo(err).message || err}`);
         return '';
       });
 
@@ -392,7 +553,7 @@ export function createFeishuRuntime(opts) {
     });
   }
 
-  function stopTyping({ chatId, conversationId }) {
+  function stopTyping({ chatId, conversationId }: { chatId: string; conversationId: string }): void {
     if (chatId) {
       removeReactionEntry(String(chatId));
     }
@@ -405,7 +566,7 @@ export function createFeishuRuntime(opts) {
     }
   }
 
-  function stopAllReactions() {
+  function stopAllReactions(): void {
     for (const key of [...reactionsByChat.keys()]) {
       const entry = reactionsByChat.get(key);
       if (entry) clearTimeout(entry.maxTimer);
@@ -442,7 +603,7 @@ export function createFeishuRuntime(opts) {
           ? { conversationId: event.conversationId, title: event.title, agentName: event.agent?.name }
           : null;
         const chunks = splitMessage(String(event.body || '').trim() || '（本轮无文本输出）', FEISHU_CARD_MD_MAX_LEN);
-        let lastSent = null;
+        let lastSent: SentMessage | null = null;
         for (const chunk of chunks) {
           lastSent = await sendCardMessage(peer.chatId, buildAnswerCard(chunk), sessionForChunks);
         }
@@ -472,17 +633,22 @@ export function createFeishuRuntime(opts) {
     },
   });
 
-  function sendWsFrame(frame) {
+  function sendWsFrame(frame: Partial<Frame>): void {
     if (!ws || ws.readyState !== WebSocketCtor.OPEN) return;
     try {
       ws.send(encodeFrame(frame));
     } catch (err) {
-      logger.warn(`发送飞书 WS 帧失败：${err?.message || err}`);
+      logger.warn(`发送飞书 WS 帧失败：${errorInfo(err).message || err}`);
     }
   }
 
-  function sendDataAck(origFrame, statusCode, respDataObj, startMs) {
-    const payloadObj = { code: statusCode };
+  function sendDataAck(
+    origFrame: Frame,
+    statusCode: number,
+    respDataObj: CardActionReply | null,
+    startMs: number,
+  ): void {
+    const payloadObj: { code: number; data?: string } = { code: statusCode };
     if (respDataObj !== undefined && respDataObj !== null) {
       payloadObj.data = Buffer.from(JSON.stringify(respDataObj), 'utf8').toString('base64');
     }
@@ -500,7 +666,7 @@ export function createFeishuRuntime(opts) {
     });
   }
 
-  function schedulePing() {
+  function schedulePing(): void {
     if (pingTimer) clearTimeout(pingTimer);
     if (stopped) return;
     pingTimer = setTimeout(() => {
@@ -520,19 +686,19 @@ export function createFeishuRuntime(opts) {
     if (typeof pingTimer.unref === 'function') pingTimer.unref();
   }
 
-  function handleControlFrame(frame) {
+  function handleControlFrame(frame: Frame): void {
     const headers = headersToMap(frame.headers);
     if (headers.type === 'pong' && frame.payload && frame.payload.length > 0) {
       try {
-        const pongCfg = JSON.parse(textDecoder.decode(frame.payload));
+        const pongCfg = JSON.parse(textDecoder.decode(frame.payload)) as WsClientConfig | null;
         applyClientConfig(pongCfg);
       } catch (err) {
-        logger.warn(`解析飞书 pong 配置失败：${err?.message || err}`);
+        logger.warn(`解析飞书 pong 配置失败：${errorInfo(err).message || err}`);
       }
     }
   }
 
-  async function handleIncomingImMessage(envelope) {
+  async function handleIncomingImMessage(envelope: EventEnvelope): Promise<void> {
     const ev = envelope.event;
     const msg = ev?.message;
     const sender = ev?.sender;
@@ -557,7 +723,7 @@ export function createFeishuRuntime(opts) {
 
     let text = '';
     try {
-      const parsed = JSON.parse(msg.content || '{}');
+      const parsed = JSON.parse(msg.content || '{}') as { text?: unknown };
       text = typeof parsed.text === 'string' ? parsed.text : '';
     } catch {
       return;
@@ -574,7 +740,7 @@ export function createFeishuRuntime(opts) {
     });
   }
 
-  async function handleCardTrigger(origFrame, envelope, startMs) {
+  async function handleCardTrigger(origFrame: Frame, envelope: EventEnvelope, startMs: number): Promise<void> {
     const ev = envelope.event || {};
     const openId = ev.operator?.open_id || ev.operator?.user_id || '';
     const chatId = ev.context?.open_chat_id || '';
@@ -596,8 +762,8 @@ export function createFeishuRuntime(opts) {
       optionIndex: parsed.optionIndex,
     });
 
-    let timer;
-    const budgetPromise = new Promise((resolve) => {
+    let timer: NodeJS.Timeout | undefined;
+    const budgetPromise = new Promise<{ timedOut: true }>((resolve) => {
       timer = setTimeout(() => resolve({ timedOut: true }), CARD_ACK_BUDGET_MS);
       if (typeof timer.unref === 'function') timer.unref();
     });
@@ -605,7 +771,7 @@ export function createFeishuRuntime(opts) {
     const outcome = await Promise.race([actionPromise, budgetPromise]);
     clearTimeout(timer);
 
-    if (outcome && outcome.timedOut) {
+    if (outcome && 'timedOut' in outcome) {
       acked = true;
       ackedCardShortIds.delete(parsed.shortId);
       sendDataAck(origFrame, 200, { toast: { type: 'info', content: '正在处理，请稍候…' } }, startMs);
@@ -623,7 +789,7 @@ export function createFeishuRuntime(opts) {
     }
 
     if (!acked) {
-      const resp = {
+      const resp: CardActionReply = {
         toast: {
           type: outcome.ok ? 'success' : 'info',
           content: outcome.statusText || (outcome.ok ? '已处理' : '操作失败'),
@@ -647,7 +813,7 @@ export function createFeishuRuntime(opts) {
     }
   }
 
-  async function handleDataFrame(frame) {
+  async function handleDataFrame(frame: Frame): Promise<void> {
     const startMs = Date.now();
     const headers = headersToMap(frame.headers);
     const msgType = headers.type || '';
@@ -655,7 +821,7 @@ export function createFeishuRuntime(opts) {
       return;
     }
 
-    let merged;
+    let merged: Uint8Array | null;
     try {
       merged = assembler.push({
         messageId: headers.message_id || String(frame.SeqID),
@@ -664,16 +830,16 @@ export function createFeishuRuntime(opts) {
         data: frame.payload,
       });
     } catch (err) {
-      logger.warn(`飞书分片重组失败：${err?.message || err}`);
+      logger.warn(`飞书分片重组失败：${errorInfo(err).message || err}`);
       return;
     }
     if (!merged) return;
 
-    let envelope;
+    let envelope: EventEnvelope;
     try {
-      envelope = JSON.parse(textDecoder.decode(merged));
+      envelope = JSON.parse(textDecoder.decode(merged)) as EventEnvelope;
     } catch (err) {
-      logger.warn(`解析飞书事件 JSON 失败：${err?.message || err}`);
+      logger.warn(`解析飞书事件 JSON 失败：${errorInfo(err).message || err}`);
       sendDataAck(frame, 500, null, startMs);
       return;
     }
@@ -688,12 +854,12 @@ export function createFeishuRuntime(opts) {
     sendDataAck(frame, 200, null, startMs);
     if (eventType === 'im.message.receive_v1') {
       handleIncomingImMessage(envelope).catch((err) => {
-        logger.error(`处理飞书消息失败：${err?.message || err}`);
+        logger.error(`处理飞书消息失败：${errorInfo(err).message || err}`);
       });
     }
   }
 
-  async function fetchWsEndpoint() {
+  async function fetchWsEndpoint(): Promise<WsEndpoint> {
     const res = await fetch(`${apiBase}/callback/ws/endpoint`, {
       method: 'POST',
       headers: {
@@ -702,18 +868,19 @@ export function createFeishuRuntime(opts) {
       },
       body: JSON.stringify({ AppID: appId, AppSecret: appSecret }),
     });
-    const data = await res.json().catch(() => ({}));
+    const data: { code?: number; msg?: string; data?: WsEndpoint } = await res.json().catch(() => ({}));
     if (!res.ok || data.code !== 0 || !data.data?.URL) {
       const msg = logger.redact(data.msg || `HTTP ${res.status}`);
-      const err = new Error(`获取飞书长连接地址失败（code=${data.code ?? res.status}）：${msg}`);
-      // 鉴权失败或禁用不重试
-      err.retryable = data.code !== 403 && data.code !== 514;
-      throw err;
+      throw new WsEndpointError(
+        `获取飞书长连接地址失败（code=${data.code ?? res.status}）：${msg}`,
+        // 鉴权失败或禁用不重试
+        data.code !== 403 && data.code !== 514,
+      );
     }
     return data.data;
   }
 
-  function scheduleReconnect() {
+  function scheduleReconnect(): void {
     if (stopped) return;
     if (reconnectTimer) return;
     if (wsConfig.reconnectCount >= 0 && reconnectAttempts >= wsConfig.reconnectCount) {
@@ -728,14 +895,14 @@ export function createFeishuRuntime(opts) {
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       connectOnce().catch((err) => {
-        logger.warn(`飞书长连接重连失败：${err?.message || err}`);
-        if (err?.retryable !== false) scheduleReconnect();
+        logger.warn(`飞书长连接重连失败：${errorInfo(err).message || err}`);
+        if (isRetryable(err)) scheduleReconnect();
       });
     }, delayMs);
     if (typeof reconnectTimer.unref === 'function') reconnectTimer.unref();
   }
 
-  async function connectOnce() {
+  async function connectOnce(): Promise<void> {
     if (stopped) return;
     const endpoint = await fetchWsEndpoint();
     if (stopped) return;
@@ -752,9 +919,9 @@ export function createFeishuRuntime(opts) {
     socket.binaryType = 'arraybuffer';
     ws = socket;
 
-    await new Promise((resolve, reject) => {
+    await new Promise<unknown>((resolve, reject) => {
       let settled = false;
-      const done = (fn, arg) => {
+      const done = (fn: (arg?: Error) => void, arg?: Error) => {
         if (settled) return;
         settled = true;
         fn(arg);
@@ -771,9 +938,9 @@ export function createFeishuRuntime(opts) {
         done(resolve);
       });
 
-      socket.addEventListener('message', async (ev) => {
+      socket.addEventListener('message', async (ev: MessageEvent<SocketData>) => {
         try {
-          let bytes;
+          let bytes: Uint8Array;
           if (ev.data instanceof ArrayBuffer) {
             bytes = new Uint8Array(ev.data);
           } else if (ArrayBuffer.isView(ev.data)) {
@@ -790,7 +957,7 @@ export function createFeishuRuntime(opts) {
             await handleDataFrame(frame);
           }
         } catch (err) {
-          logger.warn(`处理飞书 WS 帧异常：${err?.message || err}`);
+          logger.warn(`处理飞书 WS 帧异常：${errorInfo(err).message || err}`);
         }
       });
 
@@ -817,19 +984,19 @@ export function createFeishuRuntime(opts) {
   }
 
   return {
-    async start() {
+    async start(): Promise<void> {
       stopped = false;
       try {
         await connectOnce();
       } catch (err) {
-        logger.warn(`飞书长连接首次建连失败：${err?.message || err}`);
-        if (err?.retryable !== false) {
+        logger.warn(`飞书长连接首次建连失败：${errorInfo(err).message || err}`);
+        if (isRetryable(err)) {
           scheduleReconnect();
         }
       }
     },
 
-    stop() {
+    stop(): void {
       stopped = true;
       bridge.stop();
       stopAllReactions();
@@ -848,7 +1015,7 @@ export function createFeishuRuntime(opts) {
       }
     },
 
-    handleEvents: (events, context) => bridge.handleEvents(events, context),
+    handleEvents: (events: unknown, context?: unknown) => bridge.handleEvents(events, context),
     store,
   };
 }

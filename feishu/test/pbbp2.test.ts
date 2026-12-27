@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+
 import {
   FRAME_METHOD_CONTROL,
   FRAME_METHOD_DATA,
   encodeFrame,
   decodeFrame,
   createFragmentAssembler,
-} from '../pbbp2.mjs';
+} from '../src/pbbp2.ts';
 
 test('pbbp2 Frame 编解码往返：支持 uint64、headers、bytes payload 与必填零值字段', () => {
   const payload = new TextEncoder().encode(JSON.stringify({ hello: '飞书' }));

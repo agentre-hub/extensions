@@ -8,10 +8,39 @@
 export const FRAME_METHOD_CONTROL = 0;
 export const FRAME_METHOD_DATA = 1;
 
+export interface FrameHeader {
+  key: string;
+  value: string;
+}
+
+export interface Frame {
+  SeqID: bigint;
+  LogID: bigint;
+  service: number;
+  method: number;
+  headers: FrameHeader[];
+  payload_encoding: string;
+  payload_type: string;
+  payload: Uint8Array;
+  LogIDNew: string;
+}
+
+/** 读取位置与可读范围的终点。 */
+interface ReadState {
+  pos: number;
+  end: number;
+}
+
+interface FragmentEntry {
+  parts: (Uint8Array | null)[];
+  received: number;
+  createdAt: number;
+}
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-function writeVarint(out, value) {
+function writeVarint(out: number[], value: bigint | number): void {
   let v = BigInt.asUintN(64, typeof value === 'bigint' ? value : BigInt(value || 0));
   while (v >= 0x80n) {
     out.push(Number((v & 0x7fn) | 0x80n));
@@ -20,11 +49,11 @@ function writeVarint(out, value) {
   out.push(Number(v));
 }
 
-function writeTag(out, fieldNum, wireType) {
+function writeTag(out: number[], fieldNum: number, wireType: number): void {
   writeVarint(out, BigInt((fieldNum << 3) | wireType));
 }
 
-function writeBytesField(out, fieldNum, bytes) {
+function writeBytesField(out: number[], fieldNum: number, bytes: Uint8Array): void {
   writeTag(out, fieldNum, 2);
   writeVarint(out, BigInt(bytes.length));
   for (let i = 0; i < bytes.length; i++) {
@@ -32,11 +61,11 @@ function writeBytesField(out, fieldNum, bytes) {
   }
 }
 
-function writeStringField(out, fieldNum, str) {
+function writeStringField(out: number[], fieldNum: number, str: string): void {
   writeBytesField(out, fieldNum, textEncoder.encode(str));
 }
 
-function readVarint(buf, state) {
+function readVarint(buf: Uint8Array, state: ReadState): bigint {
   let result = 0n;
   let shift = 0n;
   while (state.pos < state.end) {
@@ -53,7 +82,7 @@ function readVarint(buf, state) {
   throw new Error('protobuf varint 意外截断');
 }
 
-function readLengthDelimited(buf, state) {
+function readLengthDelimited(buf: Uint8Array, state: ReadState): Uint8Array {
   const len = Number(readVarint(buf, state));
   if (!Number.isSafeInteger(len) || len < 0 || state.pos + len > state.end) {
     throw new Error('protobuf 长度字段越界');
@@ -63,7 +92,7 @@ function readLengthDelimited(buf, state) {
   return slice;
 }
 
-function skipField(buf, state, wireType) {
+function skipField(buf: Uint8Array, state: ReadState, wireType: number): void {
   switch (wireType) {
     case 0:
       readVarint(buf, state);
@@ -84,7 +113,7 @@ function skipField(buf, state, wireType) {
   }
 }
 
-function decodeHeader(buf) {
+function decodeHeader(buf: Uint8Array): FrameHeader {
   const state = { pos: 0, end: buf.length };
   let key = '';
   let value = '';
@@ -103,20 +132,16 @@ function decodeHeader(buf) {
   return { key, value };
 }
 
-function encodeHeader(header) {
-  const out = [];
+function encodeHeader(header: FrameHeader): Uint8Array {
+  const out: number[] = [];
   writeStringField(out, 1, String(header?.key ?? ''));
   writeStringField(out, 2, String(header?.value ?? ''));
   return new Uint8Array(out);
 }
 
-/**
- * 编码 pbbp2 Frame。
- * @param {object} frame
- * @returns {Uint8Array}
- */
-export function encodeFrame(frame) {
-  const out = [];
+/** 编码 pbbp2 Frame。 */
+export function encodeFrame(frame: Partial<Frame>): Uint8Array<ArrayBuffer> {
+  const out: number[] = [];
   // proto2 required 字段即使为 0 也必须写入
   writeTag(out, 1, 0);
   writeVarint(out, frame.SeqID ?? 0n);
@@ -153,14 +178,11 @@ export function encodeFrame(frame) {
   return new Uint8Array(out);
 }
 
-/**
- * 解码 pbbp2 Frame。
- * @param {Uint8Array | ArrayBuffer} input
- */
-export function decodeFrame(input) {
+/** 解码 pbbp2 Frame。 */
+export function decodeFrame(input: Uint8Array | ArrayBuffer): Frame {
   const buf = input instanceof Uint8Array ? input : new Uint8Array(input);
   const state = { pos: 0, end: buf.length };
-  const frame = {
+  const frame: Frame = {
     SeqID: 0n,
     LogID: 0n,
     service: 0,
@@ -221,13 +243,9 @@ export function decodeFrame(input) {
   return frame;
 }
 
-/**
- * 读取 headers 列表为键值对象。
- * @param {Array<{ key: string, value: string }>} headers
- * @returns {Record<string, string>}
- */
-export function headersToMap(headers) {
-  const map = {};
+/** 读取 headers 列表为键值对象。 */
+export function headersToMap(headers: FrameHeader[]): Record<string, string> {
+  const map: Record<string, string> = {};
   if (Array.isArray(headers)) {
     for (const h of headers) {
       if (h && typeof h.key === 'string') {
@@ -238,15 +256,12 @@ export function headersToMap(headers) {
   return map;
 }
 
-/**
- * 飞书数据帧拆包重组器（按 message_id / sum / seq 拼接完整字节流）。
- * @param {{ expireMs?: number }} [opts]
- */
-export function createFragmentAssembler(opts = {}) {
+/** 飞书数据帧拆包重组器（按 message_id / sum / seq 拼接完整字节流）。 */
+export function createFragmentAssembler(opts: { expireMs?: number } = {}) {
   const expireMs = opts.expireMs ?? 10000;
-  const cache = new Map();
+  const cache = new Map<string, FragmentEntry>();
 
-  function sweepExpired(now) {
+  function sweepExpired(now: number): void {
     for (const [key, entry] of cache.entries()) {
       if (now - entry.createdAt > expireMs) {
         cache.delete(key);
@@ -255,7 +270,12 @@ export function createFragmentAssembler(opts = {}) {
   }
 
   return {
-    push({ messageId, sum, seq, data }) {
+    push({ messageId, sum, seq, data }: {
+      messageId: string;
+      sum: number;
+      seq: number;
+      data: Uint8Array;
+    }): Uint8Array | null {
       const total = Number(sum);
       const index = Number(seq);
       if (!Number.isInteger(total) || total <= 0 || !Number.isInteger(index) || index < 0 || index >= total) {
@@ -272,7 +292,7 @@ export function createFragmentAssembler(opts = {}) {
 
       let entry = cache.get(key);
       if (!entry) {
-        entry = { parts: new Array(total).fill(null), received: 0, createdAt: now };
+        entry = { parts: new Array<Uint8Array | null>(total).fill(null), received: 0, createdAt: now };
         cache.set(key, entry);
       } else if (entry.parts.length !== total) {
         throw new Error(`分片总数不一致（expected=${entry.parts.length}, got=${total}）`);
@@ -288,17 +308,19 @@ export function createFragmentAssembler(opts = {}) {
       }
 
       cache.delete(key);
-      const totalLen = entry.parts.reduce((acc, p) => acc + p.length, 0);
+      // 收齐后每一片都已填上
+      const parts = entry.parts as Uint8Array[];
+      const totalLen = parts.reduce((acc, p) => acc + p.length, 0);
       const merged = new Uint8Array(totalLen);
       let offset = 0;
-      for (const p of entry.parts) {
+      for (const p of parts) {
         merged.set(p, offset);
         offset += p.length;
       }
       return merged;
     },
 
-    clear() {
+    clear(): void {
       cache.clear();
     },
   };

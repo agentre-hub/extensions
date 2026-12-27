@@ -6,18 +6,20 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import type { Duplex } from 'node:stream';
+
+import { listenLocal, startMcp, waitFor as waitUntil } from '../../lib/test/support.ts';
+import { createFeishuRuntime } from '../src/feishu-client.ts';
 import {
   FRAME_METHOD_CONTROL,
   FRAME_METHOD_DATA,
   encodeFrame,
   decodeFrame,
   headersToMap,
-} from '../pbbp2.mjs';
-import { createFeishuRuntime } from '../feishu-client.mjs';
+} from '../src/pbbp2.ts';
+import type { Frame } from '../src/pbbp2.ts';
 
-const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PLUGIN_DIR = path.resolve(import.meta.dirname, '..');
 const WS_MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
 const BASE_CTX = {
@@ -31,8 +33,8 @@ const BASE_CTX = {
 };
 
 // 极简 RFC 6455 服务端帧编解码，仅用于本地测试（零第三方依赖）
-function buildWsServerFrame(opcode, payloadBuf) {
-  const payload = Buffer.from(payloadBuf || []);
+function buildWsServerFrame(opcode: number, payloadBuf: Uint8Array): Buffer {
+  const payload = Buffer.from(payloadBuf);
   const len = payload.length;
   let header;
   if (len < 126) {
@@ -51,9 +53,9 @@ function buildWsServerFrame(opcode, payloadBuf) {
   return Buffer.concat([header, payload]);
 }
 
-function attachWsClientDecoder(socket, onFrame) {
-  let buf = Buffer.alloc(0);
-  socket.on('data', (chunk) => {
+function attachWsClientDecoder(socket: Duplex, onFrame: (payload: Buffer) => void): void {
+  let buf: Buffer = Buffer.alloc(0);
+  socket.on('data', (chunk: Buffer) => {
     buf = Buffer.concat([buf, chunk]);
     while (buf.length >= 2) {
       const b0 = buf[0];
@@ -123,13 +125,13 @@ if (args[0] === 'send' && args.includes('--agent')) {
   return {
     dir,
     env: { ...process.env, PATH: `${dir}:${process.env.PATH || ''}` },
-    async setMode(mode) {
+    async setMode(mode: string) {
       await fs.writeFile(stateFile, JSON.stringify({ mode }));
     },
-    async calls() {
+    async calls(): Promise<string[][]> {
       try {
         const raw = await fs.readFile(logFile, 'utf8');
-        return raw.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+        return raw.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as string[]);
       } catch {
         return [];
       }
@@ -140,39 +142,66 @@ if (args[0] === 'send' && args.includes('--agent')) {
   };
 }
 
-async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenant-token-888' }) {
-  const sentMessages = [];
-  const patchedMessages = [];
-  const addedReactions = [];
-  const deletedReactions = [];
-  const receivedFrames = [];
+/** 文字消息只有 text，卡片消息只有 elements 与可选的 header。 */
+interface MessageContent {
+  text: string;
+  header?: object;
+  elements: { tag: string; content: string; actions: { value: object }[] }[];
+}
+
+/** 插件调用飞书接口时的请求体，不同接口用到其中一部分。 */
+interface FeishuRequest {
+  AppID?: string;
+  AppSecret?: string;
+  msg_type?: string;
+  content: string;
+}
+
+interface SentRecord {
+  url: string;
+  auth?: string;
+  body: FeishuRequest;
+  parsedContent: MessageContent;
+  messageId: string;
+}
+
+async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenant-token-888' }: {
+  appId: string;
+  appSecret: string;
+  tokenSecret?: string;
+}) {
+  const sentMessages: SentRecord[] = [];
+  const patchedMessages: Pick<SentRecord, 'url' | 'body' | 'parsedContent'>[] = [];
+  const addedReactions: { messageId: string; reactionId: string; body: FeishuRequest }[] = [];
+  const deletedReactions: { messageId: string; reactionId: string }[] = [];
+  const receivedFrames: Frame[] = [];
   let tokenFetches = 0;
   let wsConnections = 0;
-  let activeSocket = null;
+  let activeSocket: Duplex | null = null;
   let nextMsgSeq = 1;
   let nextReactionSeq = 1;
   let send429Once = false;
   let expireTokenOnce = false;
-  const failSendStatuses = [];
+  const failSendStatuses: number[] = [];
 
   const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
-    const body = raw ? JSON.parse(raw) : {};
+    const body = (raw ? JSON.parse(raw) : {}) as FeishuRequest;
+    const url = req.url ?? '';
 
-    if (req.url === '/callback/ws/endpoint' && req.method === 'POST') {
+    if (url === '/callback/ws/endpoint' && req.method === 'POST') {
       if (body.AppID !== appId || body.AppSecret !== appSecret) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code: 514, msg: `auth failed ${appSecret}` }));
         return;
       }
-      const { port } = server.address();
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         code: 0,
         msg: 'ok',
         data: {
-          URL: `ws://127.0.0.1:${port}/ws?device_id=dev1&service_id=42`,
+          URL: `${baseUrl.replace('http', 'ws')}/ws?device_id=dev1&service_id=42`,
           ClientConfig: {
             ReconnectCount: -1,
             ReconnectInterval: 0.05,
@@ -184,7 +213,7 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
       return;
     }
 
-    if (req.url === '/open-apis/auth/v3/tenant_access_token/internal' && req.method === 'POST') {
+    if (url === '/open-apis/auth/v3/tenant_access_token/internal' && req.method === 'POST') {
       tokenFetches += 1;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -196,7 +225,7 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
       return;
     }
 
-    const reactAddMatch = req.url.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions$/);
+    const reactAddMatch = url.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions$/);
     if (reactAddMatch && req.method === 'POST') {
       const reactionId = `rx_${nextReactionSeq++}`;
       addedReactions.push({ messageId: decodeURIComponent(reactAddMatch[1]), reactionId, body });
@@ -205,7 +234,7 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
       return;
     }
 
-    const reactDelMatch = req.url.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions\/([^/]+)$/);
+    const reactDelMatch = url.match(/^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions\/([^/]+)$/);
     if (reactDelMatch && req.method === 'DELETE') {
       deletedReactions.push({
         messageId: decodeURIComponent(reactDelMatch[1]),
@@ -216,9 +245,9 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
       return;
     }
 
-    if (req.url.startsWith('/open-apis/im/v1/messages') && req.method === 'POST') {
-      if (failSendStatuses.length > 0) {
-        const status = failSendStatuses.shift();
+    if (url.startsWith('/open-apis/im/v1/messages') && req.method === 'POST') {
+      const status = failSendStatuses.shift();
+      if (status !== undefined) {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code: status, msg: `HTTP ${status}` }));
         return;
@@ -237,10 +266,10 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
       }
       const messageId = `om_fake_${nextMsgSeq++}`;
       sentMessages.push({
-        url: req.url,
+        url,
         auth: req.headers.authorization,
         body,
-        parsedContent: JSON.parse(body.content),
+        parsedContent: JSON.parse(body.content) as MessageContent,
         messageId,
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -248,8 +277,8 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
       return;
     }
 
-    if (req.url.startsWith('/open-apis/im/v1/messages/') && req.method === 'PATCH') {
-      patchedMessages.push({ url: req.url, body, parsedContent: JSON.parse(body.content) });
+    if (url.startsWith('/open-apis/im/v1/messages/') && req.method === 'PATCH') {
+      patchedMessages.push({ url, body, parsedContent: JSON.parse(body.content) as MessageContent });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ code: 0, msg: 'success' }));
       return;
@@ -295,11 +324,10 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
     });
   });
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
+  const baseUrl = await listenLocal(server);
 
   return {
-    baseUrl: `http://127.0.0.1:${port}`,
+    baseUrl,
     sentMessages,
     patchedMessages,
     addedReactions,
@@ -309,14 +337,14 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
     get wsConnections() { return wsConnections; },
     triggerSend429Once() { send429Once = true; },
     triggerExpireTokenOnce() { expireTokenOnce = true; },
-    queueSendFailures(statuses) { failSendStatuses.push(...statuses); },
+    queueSendFailures(statuses: number[]) { failSendStatuses.push(...statuses); },
     dropWs() {
       if (activeSocket) {
         activeSocket.destroy();
         activeSocket = null;
       }
     },
-    pushDataFrame(frameObj) {
+    pushDataFrame(frameObj: Partial<Frame>) {
       if (!activeSocket) throw new Error('无活跃 WS 连接');
       activeSocket.write(buildWsServerFrame(0x2, encodeFrame(frameObj)));
     },
@@ -327,14 +355,7 @@ async function startFakeFeishu({ appId, appSecret, tokenSecret = 't-secret-tenan
   };
 }
 
-async function waitFor(fn, timeoutMs = 8000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 15));
-  }
-  throw new Error('等待条件超时');
-}
+const waitFor = (fn: () => unknown) => waitUntil(fn, 8000);
 
 test('Node < 22（缺少全局 WebSocket）时给出清晰中文提示', () => {
   assert.throws(
@@ -353,7 +374,7 @@ test('feishu 覆盖长连接、重连、安全绑定、直接对话、消息反�
   const stderrStream = new PassThrough();
   let stderrBuf = '';
   stderrStream.setEncoding('utf8');
-  stderrStream.on('data', (c) => { stderrBuf += c; });
+  stderrStream.on('data', (c: string) => { stderrBuf += c; });
 
   const rt = createFeishuRuntime({
     appId,
@@ -373,7 +394,7 @@ test('feishu 覆盖长连接、重连、安全绑定、直接对话、消息反�
     fsSrv.dropWs();
     await waitFor(() => fsSrv.wsConnections >= 2);
 
-    const sendWsEvent = (seqId, eventObj, split = false) => {
+    const sendWsEvent = (seqId: number, eventObj: object, split = false) => {
       const raw = new TextEncoder().encode(JSON.stringify(eventObj));
       if (!split) {
         fsSrv.pushDataFrame({
@@ -506,7 +527,8 @@ test('feishu 覆盖长连接、重连、安全绑定、直接对话、消息反�
     await waitFor(() => fsSrv.sentMessages.length === 4);
     const agCard = fsSrv.sentMessages[3];
     assert.equal(agCard.body.msg_type, 'interactive');
-    const agActions = agCard.parsedContent.elements.find((e) => e.tag === 'action').actions;
+    const agActions = agCard.parsedContent.elements.find((e) => e.tag === 'action')?.actions;
+    assert.ok(agActions);
     assert.equal(agActions.length, 2);
 
     sendWsEvent(8, {
@@ -567,60 +589,31 @@ test('feishu MCP stdio 端到端：隐藏工具声明接收 context 且不泄漏
   const appSecret = 'FEISHU_MCP_E2E_SECRET_777';
   const fsSrv = await startFakeFeishu({ appId, appSecret });
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fs-e2e-'));
-  const child = spawn(process.execPath, [path.join(PLUGIN_DIR, 'server.mjs')], {
-    env: {
-      ...process.env,
-      FEISHU_APP_ID: appId,
-      FEISHU_APP_SECRET: appSecret,
-      FEISHU_API_BASE: fsSrv.baseUrl,
-      PLUGIN_DATA: dataDir,
-    },
-    stdio: ['pipe', 'pipe', 'pipe'],
+  const mcp = startMcp(path.join(PLUGIN_DIR, 'dist/server.mjs'), {
+    FEISHU_APP_ID: appId,
+    FEISHU_APP_SECRET: appSecret,
+    FEISHU_API_BASE: fsSrv.baseUrl,
+    PLUGIN_DATA: dataDir,
   });
-
-  let stderrBuf = '';
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (c) => { stderrBuf += c; });
-
-  const responses = [];
-  let buf = '';
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (c) => {
-    buf += c;
-    let i;
-    while ((i = buf.indexOf('\n')) !== -1) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (line) responses.push(JSON.parse(line));
-    }
-  });
-
-  async function rpc(msg) {
-    const before = responses.length;
-    child.stdin.write(JSON.stringify(msg) + '\n');
-    await waitFor(() => responses.length > before);
-    return responses[before];
-  }
 
   try {
-    const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+    const init = await mcp.initialize();
     assert.equal(init.result.protocolVersion, '2025-11-25');
 
-    const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const list = await mcp.listTools();
     assert.equal(list.result.tools.length, 1);
     assert.equal(list.result.tools[0].name, 'agentre_events');
     assert.deepEqual(list.result.tools[0]._meta, { ui: { visibility: [] } });
     assert.ok(list.result.tools[0].inputSchema.properties.context);
 
-    const call = await rpc({
-      jsonrpc: '2.0', id: 3, method: 'tools/call',
-      params: { name: 'agentre_events', arguments: { events: [{ id: 'fe-e2e-1', kind: 'turn.ended', title: '完成' }], context: BASE_CTX } },
+    const call = await mcp.callTool('agentre_events', {
+      events: [{ id: 'fe-e2e-1', kind: 'turn.ended', title: '完成' }],
+      context: BASE_CTX,
     });
     assert.equal(call.result.isError, undefined);
-    assert.equal(stderrBuf.includes(appSecret), false);
+    assert.equal(mcp.stderr.includes(appSecret), false);
   } finally {
-    child.kill();
-    await new Promise((r) => child.once('exit', r));
+    await mcp.stop();
     await fsSrv.close();
     await fs.rm(dataDir, { recursive: true, force: true });
   }
