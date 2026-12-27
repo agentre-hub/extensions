@@ -8,11 +8,12 @@ import {
   collectCappedRows,
   MAX_CELL_BYTES,
   RESULT_RESOURCE_URI,
-} from '../src/query.mjs';
-import { parseDatabaseUrl } from '../src/url.mjs';
+} from '../src/query.ts';
+import { parseDatabaseUrl } from '../src/url.ts';
+import type { Dialect } from '../src/url.ts';
 
 test('validateReadOnlySql 允许合法只读语句（含注释、大小写与末尾分号）', () => {
-  const allowed = [
+  const allowed: [Dialect, string][] = [
     ['postgres', 'SELECT 1'],
     ['postgres', '  -- 注释\n  select * from users;  '],
     ['postgres', '/* 块注释 */ WITH cte AS (SELECT 1) SELECT * FROM cte'],
@@ -39,7 +40,7 @@ test('validateReadOnlySql 允许合法只读语句（含注释、大小写与末
 });
 
 test('validateReadOnlySql 拒绝写操作、DDL、多语句、可执行注释与文件导出', () => {
-  const rejected = [
+  const rejected: [Dialect, string][] = [
     ['postgres', ''],
     ['postgres', '   -- 仅注释'],
     ['postgres', 'INSERT INTO t VALUES (1)'],
@@ -86,6 +87,7 @@ test('formatCellValue 无损转换常见类型并在超过 10 KB 时截断', () 
 
   const big = '中'.repeat(5000); // 15000 UTF-8 字节 > 10 KB
   const truncated = formatCellValue(big);
+  assert.ok(truncated !== null);
   assert.ok(Buffer.byteLength(truncated, 'utf8') <= MAX_CELL_BYTES);
   assert.ok(truncated.includes('截断'));
 });
@@ -138,7 +140,7 @@ test('mapDatabaseError 映射常见数据库错误且绝不泄露连接串与密
   const rawUrl = 'postgres://dbuser:MyS3cret!Pass@secret-host.internal:5432/prod?sslmode=require';
   const parsed = parseDatabaseUrl(rawUrl);
 
-  const cases = [
+  const cases: [object, RegExp][] = [
     [{ code: '28P01', message: `password authentication failed for ${rawUrl}` }, /认证失败|用户名|密码/],
     [{ code: 'ER_ACCESS_DENIED_ERROR', message: 'Access denied for user MyS3cret!Pass' }, /认证失败|用户名|密码/],
     [{ code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND secret-host.internal' }, /解析|主机/],

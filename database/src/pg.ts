@@ -1,11 +1,38 @@
 // PostgreSQL 只读事务执行器：扩展协议单语句、游标行数截断、无损文本读取与双端超时。
 
 import pg from 'pg';
-import { formatCellValue } from './format.mjs';
+import type { QueryArrayConfig, QueryArrayResult } from 'pg';
+
+import { errorInfo } from '../../lib/errors.ts';
+import { formatCellValue } from './format.ts';
+import type { ExecuteOptions, ResultSet } from './types.ts';
+import type { ParsedDatabaseUrl } from './url.ts';
+
+interface ProtocolConnection {
+  close(msg: { type: string; name: string }): void;
+  sync(): void;
+}
+
+// @types/pg 只声明了 Query 的公开部分，这里补上子类要用到的协议回调
+declare module 'pg' {
+  interface Query<R, I> {
+    rows: number;
+    portal: string;
+    callback?: (err: Error | null, result: QueryArrayResult<unknown[]>) => void;
+    handleCommandComplete(msg: object, connection: ProtocolConnection): void;
+    handleEmptyQuery(connection: ProtocolConnection): void;
+    handleError(err: Error, connection: ProtocolConnection): void;
+  }
+}
+
+interface PortalQueryConfig extends QueryArrayConfig<string[]> {
+  queryMode: 'extended';
+  rows: number;
+}
 
 const { Client, Query } = pg;
 
-const PG_OID_NAMES = {
+const PG_OID_NAMES: Record<number, string> = {
   16: 'bool',
   17: 'bytea',
   19: 'name',
@@ -43,43 +70,46 @@ const PG_OID_NAMES = {
 };
 
 const LOSSLESS_TYPES = {
-  getTypeParser(oid, format) {
+  getTypeParser(oid: number, format?: string) {
     if (format === 'binary') {
-      return (buf) => buf;
+      return (buf: unknown) => buf;
     }
     if (oid === 16) {
-      return (val) => (val === 't' ? 'true' : val === 'f' ? 'false' : val);
+      return (val: string) => (val === 't' ? 'true' : val === 'f' ? 'false' : val);
     }
-    return (val) => val;
+    return (val: string) => val;
   },
 };
 
 // 扩展查询协议 + 门户单页拉取：强制服务端拒绝多语句，且最多拉取 maxRows + 1 行。
 class PortalLimitedQuery extends Query {
-  constructor(config) {
+  truncated: boolean;
+  _synced: boolean;
+
+  constructor(config: PortalQueryConfig) {
     super(config);
     this.truncated = false;
     this._synced = false;
   }
 
-  handlePortalSuspended(connection) {
+  handlePortalSuspended(connection: ProtocolConnection): void {
     this.truncated = true;
     this._synced = true;
     connection.close({ type: 'P', name: this.portal });
     connection.sync();
   }
 
-  handleCommandComplete(msg, connection) {
+  handleCommandComplete(msg: object, connection: ProtocolConnection): void {
     this._synced = true;
     super.handleCommandComplete(msg, connection);
   }
 
-  handleEmptyQuery(connection) {
+  handleEmptyQuery(connection: ProtocolConnection): void {
     this._synced = true;
     super.handleEmptyQuery(connection);
   }
 
-  handleError(err, connection) {
+  handleError(err: Error, connection: ProtocolConnection): void {
     if (this.rows && !this._synced) {
       this._synced = true;
       try {
@@ -92,13 +122,17 @@ class PortalLimitedQuery extends Query {
   }
 }
 
-function buildPgSslOption(sslMode) {
+function buildPgSslOption(sslMode: string): false | { rejectUnauthorized: boolean } {
   if (sslMode === 'disable') return false;
   if (sslMode === 'verify-full') return { rejectUnauthorized: true };
   return { rejectUnauthorized: false };
 }
 
-function createPgClient(parsed, sslOption, timeoutMs) {
+function createPgClient(
+  parsed: ParsedDatabaseUrl,
+  sslOption: ReturnType<typeof buildPgSslOption>,
+  timeoutMs: number,
+): pg.Client {
   const client = new Client({
     host: parsed.host,
     port: parsed.port,
@@ -115,7 +149,7 @@ function createPgClient(parsed, sslOption, timeoutMs) {
   return client;
 }
 
-async function connectPg(parsed, timeoutMs) {
+async function connectPg(parsed: ParsedDatabaseUrl, timeoutMs: number): Promise<pg.Client> {
   const firstSsl = buildPgSslOption(parsed.sslMode);
   const client = createPgClient(parsed, firstSsl, timeoutMs);
   try {
@@ -123,7 +157,7 @@ async function connectPg(parsed, timeoutMs) {
     return client;
   } catch (err) {
     await client.end().catch(() => {});
-    const msg = String(err?.message || '').toLowerCase();
+    const msg = String(errorInfo(err).message || '').toLowerCase();
     if (parsed.sslMode === 'prefer' && msg.includes('does not support ssl')) {
       const plain = createPgClient(parsed, false, timeoutMs);
       try {
@@ -138,16 +172,16 @@ async function connectPg(parsed, timeoutMs) {
   }
 }
 
-function withTimeout(promise, timeoutMs, onTimeout) {
-  let timer;
-  const timeoutPromise = new Promise((_, reject) => {
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () => void): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       try {
         onTimeout();
       } catch {
         // 忽略清理异常
       }
-      const err = new Error('Query read timeout');
+      const err: NodeJS.ErrnoException = new Error('Query read timeout');
       err.code = 'ETIMEDOUT';
       reject(err);
     }, timeoutMs);
@@ -158,7 +192,11 @@ function withTimeout(promise, timeoutMs, onTimeout) {
 /**
  * 在独立连接的只读事务中执行单条 PostgreSQL 语句并始终回滚与关闭。
  */
-export async function executePostgres(parsed, sql, { values = [], maxRows, timeoutMs }) {
+export async function executePostgres(
+  parsed: ParsedDatabaseUrl,
+  sql: string,
+  { values = [], maxRows, timeoutMs }: ExecuteOptions,
+): Promise<ResultSet> {
   const client = await connectPg(parsed, timeoutMs);
   let timedOut = false;
 
@@ -189,7 +227,7 @@ export async function executePostgres(parsed, sql, { values = [], maxRows, timeo
 
         // client.query(Query 实例) 立即返回实例本身；设了 query_timeout 时 pg 又会占用回调，
         // 'error' 事件不再发出，所以结果与错误都从回调取
-        const result = await new Promise((resolve, reject) => {
+        const result = await new Promise<QueryArrayResult<unknown[]>>((resolve, reject) => {
           query.callback = (err, res) => (err ? reject(err) : resolve(res));
           client.query(query);
         });

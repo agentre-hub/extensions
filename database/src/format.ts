@@ -1,6 +1,10 @@
 // 查询结果无损格式化、文本表格渲染与数据库错误脱敏映射。
 
-import { redactSecrets } from './url.mjs';
+import { errorInfo } from '../../lib/errors.ts';
+import type { ErrorInfo } from '../../lib/errors.ts';
+import type { Column, ResultSet } from './types.ts';
+import { redactSecrets } from './url.ts';
+import type { ParsedDatabaseUrl } from './url.ts';
 
 export const MAX_CELL_BYTES = 10 * 1024;
 export const MODEL_TABLE_MAX_ROWS = 50;
@@ -9,7 +13,7 @@ export const RESULT_RESOURCE_URI = 'ui://database/result.html';
 const TRUNCATE_SUFFIX = '…（已截断，超过 10 KB）';
 const TRUNCATE_SUFFIX_BYTES = Buffer.byteLength(TRUNCATE_SUFFIX, 'utf8');
 
-function capUtf8(str, maxBytes = MAX_CELL_BYTES) {
+function capUtf8(str: string, maxBytes = MAX_CELL_BYTES): string {
   if (Buffer.byteLength(str, 'utf8') <= maxBytes) {
     return str;
   }
@@ -25,12 +29,8 @@ function capUtf8(str, maxBytes = MAX_CELL_BYTES) {
   return str.slice(0, endIndex) + TRUNCATE_SUFFIX;
 }
 
-/**
- * 将数据库单元格值无损转换为文本或 null，并限制单个单元格不超过 10 KB。
- * @param {unknown} value
- * @returns {string|null}
- */
-export function formatCellValue(value) {
+/** 将数据库单元格值无损转换为文本或 null，并限制单个单元格不超过 10 KB。 */
+export function formatCellValue(value: unknown): string | null {
   if (value === null || value === undefined) {
     return null;
   }
@@ -57,13 +57,12 @@ export function formatCellValue(value) {
   }
 }
 
-/**
- * 流式收集最多 maxRows 行，多探测 1 行以判定是否截断，避免全量读入内存。
- * @param {AsyncIterable<Array<unknown>>} source
- * @param {number} maxRows
- */
-export async function collectCappedRows(source, maxRows) {
-  const rows = [];
+/** 流式收集最多 maxRows 行，多探测 1 行以判定是否截断，避免全量读入内存。 */
+export async function collectCappedRows(
+  source: AsyncIterable<unknown[]>,
+  maxRows: number,
+): Promise<Pick<ResultSet, 'rows' | 'truncated'>> {
+  const rows: ResultSet['rows'] = [];
   let truncated = false;
   for await (const rawRow of source) {
     if (rows.length >= maxRows) {
@@ -75,13 +74,13 @@ export async function collectCappedRows(source, maxRows) {
   return { rows, truncated };
 }
 
-function formatPreviewCell(value) {
+function formatPreviewCell(value: string | null): string {
   if (value === null) return 'NULL';
   const flat = value.replace(/\r?\n/g, '↵').replace(/\|/g, '\\|');
   return flat.length > 120 ? flat.slice(0, 117) + '…' : flat;
 }
 
-function buildCompactTable(columns, rows) {
+function buildCompactTable(columns: Column[], rows: ResultSet['rows']): string {
   if (columns.length === 0) {
     return '（查询未返回列）';
   }
@@ -97,11 +96,16 @@ function buildCompactTable(columns, rows) {
   return [header, sep, ...body].join('\n');
 }
 
+interface QueryResultInput extends ResultSet {
+  maxRows?: number;
+  title?: string;
+}
+
 /**
  * 组装 MCP 工具返回结果（摘要 + 最多 50 行紧凑文本表 + structuredContent + 页面 URI）。
  */
-export function formatQueryResult({ columns, rows, truncated, maxRows, title }) {
-  const parts = [];
+export function formatQueryResult({ columns, rows, truncated, maxRows, title }: QueryResultInput) {
+  const parts: string[] = [];
   if (title) parts.push(title);
   const truncNote = truncated ? `（已达到上限 ${maxRows ?? rows.length} 行，结果已截断）` : '';
   const previewNote =
@@ -139,9 +143,10 @@ const TLS_ERROR_CODES = new Set([
 /**
  * 将数据库/网络错误映射为不含敏感凭据的可操作中文提示。
  */
-export function mapDatabaseError(err, parsed, rawUrl) {
-  const code = String(err?.code || err?.errno || '');
-  const rawMsg = typeof err?.message === 'string' ? err.message : String(err ?? '');
+export function mapDatabaseError(err: unknown, parsed: ParsedDatabaseUrl, rawUrl: string): string {
+  const info: ErrorInfo & { errno?: number } = errorInfo(err);
+  const code = String(info.code || info.errno || '');
+  const rawMsg = typeof info.message === 'string' ? info.message : String(err ?? '');
   const lower = rawMsg.toLowerCase();
 
   if (

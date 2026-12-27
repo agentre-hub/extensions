@@ -4,10 +4,10 @@ import {
   runReadOnlyQuery,
   listTables,
   describeTable,
-} from '../src/query.mjs';
-import { parseDatabaseUrl } from '../src/url.mjs';
-import { executePostgres } from '../src/pg.mjs';
-import { executeMysql } from '../src/mysql.mjs';
+} from '../src/query.ts';
+import { parseDatabaseUrl } from '../src/url.ts';
+import { executePostgres } from '../src/pg.ts';
+import { executeMysql } from '../src/mysql.ts';
 
 const PG_URL = process.env.PG_TEST_URL || '';
 const MYSQL_URL = process.env.MYSQL_TEST_URL || '';
@@ -30,6 +30,7 @@ test('PostgreSQL 实库测试：类型无损、Unicode、只读、超时与行�
     assert.equal(bigVal, '9007199254740993123');
     assert.equal(decVal, '12345678901234567890.123456789');
     assert.equal(dVal, '2026-12-14');
+    assert.ok(tsVal !== null && jsonVal !== null && binVal !== null);
     assert.match(tsVal, /^2026-12-14 08:30:45/);
     assert.ok(jsonVal.includes('9007199254740993123') && jsonVal.includes('中文'));
     assert.equal(binVal.toLowerCase(), '\\xdeadbeef');
@@ -94,6 +95,7 @@ test('MySQL 实库测试：类型无损、Unicode、只读、超时与行数上�
     assert.equal(bigVal, '9007199254740993123');
     assert.equal(decVal, '12345678901234567890.123456789');
     assert.equal(dVal, '2026-12-14');
+    assert.ok(tsVal !== null && jsonVal !== null && binVal !== null);
     assert.match(tsVal, /^2026-12-14 08:30:45/);
     assert.ok(jsonVal.includes('中文'));
     assert.equal(binVal.toLowerCase(), '\\xdeadbeef');

@@ -5,7 +5,21 @@ export const HARD_MAX_ROWS = 2000;
 
 const PG_SSL_MODES = new Set(['disable', 'prefer', 'require', 'verify-full']);
 
-function safeDecode(value) {
+export type Dialect = 'postgres' | 'mysql';
+
+export interface ParsedDatabaseUrl {
+  dialect: Dialect;
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  /** 地址里写的原样，可能是百分号编码，脱敏时两种写法都要替换。 */
+  rawPassword: string;
+  database: string;
+  sslMode: string;
+}
+
+function safeDecode(value: string): string {
   if (!value) return '';
   try {
     return decodeURIComponent(value);
@@ -14,7 +28,7 @@ function safeDecode(value) {
   }
 }
 
-function parsePort(portStr, fallback) {
+function parsePort(portStr: string, fallback: number): number {
   if (!portStr) return fallback;
   const num = Number(portStr);
   if (!Number.isInteger(num) || num < 1 || num > 65535) {
@@ -23,7 +37,7 @@ function parsePort(portStr, fallback) {
   return num;
 }
 
-function parsePgSslMode(searchParams) {
+function parsePgSslMode(searchParams: URLSearchParams): string {
   const raw = searchParams.get('sslmode');
   if (raw === null || raw.trim() === '') {
     return 'prefer';
@@ -37,7 +51,7 @@ function parsePgSslMode(searchParams) {
   return mode;
 }
 
-function parseMysqlSslMode(searchParams) {
+function parseMysqlSslMode(searchParams: URLSearchParams): string {
   const raw = searchParams.get('ssl');
   if (raw === null || raw.trim() === '') {
     return 'disable';
@@ -51,16 +65,13 @@ function parseMysqlSslMode(searchParams) {
   );
 }
 
-/**
- * 解析并校验 PostgreSQL / MySQL 连接地址；任何错误都不包含原始 URL 或密码。
- * @param {string} rawUrl
- */
-export function parseDatabaseUrl(rawUrl) {
+/** 解析并校验 PostgreSQL / MySQL 连接地址；任何错误都不包含原始 URL 或密码。 */
+export function parseDatabaseUrl(rawUrl: string): ParsedDatabaseUrl {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
     throw new Error('未配置数据库连接地址，请在插件设置中填写 URL（postgres://、postgresql:// 或 mysql://）');
   }
 
-  let parsed;
+  let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
   } catch {
@@ -68,8 +79,8 @@ export function parseDatabaseUrl(rawUrl) {
   }
 
   const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
-  let dialect;
-  let defaultPort;
+  let dialect: Dialect;
+  let defaultPort: number;
   if (scheme === 'postgres' || scheme === 'postgresql') {
     dialect = 'postgres';
     defaultPort = 5432;
@@ -105,11 +116,8 @@ export function parseDatabaseUrl(rawUrl) {
   };
 }
 
-/**
- * 解析并钳制最大返回行数：默认 200，硬上限 2000。
- * @param {string|number|undefined} rawValue
- */
-export function parseMaxRows(rawValue) {
+/** 解析并钳制最大返回行数：默认 200，硬上限 2000。 */
+export function parseMaxRows(rawValue: unknown): number {
   if (rawValue === undefined || rawValue === null || String(rawValue).trim() === '') {
     return DEFAULT_MAX_ROWS;
   }
@@ -120,19 +128,14 @@ export function parseMaxRows(rawValue) {
   return Math.min(HARD_MAX_ROWS, Math.floor(num));
 }
 
-function escapeRegExp(str) {
+function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * 清除错误文本中可能出现的完整连接串、密码及用户凭据。
- * @param {string} message
- * @param {object} [parsed]
- * @param {string} [rawUrl]
- */
-export function redactSecrets(message, parsed, rawUrl) {
+/** 清除错误文本中可能出现的完整连接串、密码及用户凭据。 */
+export function redactSecrets(message: string, parsed?: ParsedDatabaseUrl, rawUrl?: string): string {
   let out = typeof message === 'string' ? message : String(message ?? '');
-  const secrets = [];
+  const secrets: string[] = [];
   if (typeof rawUrl === 'string' && rawUrl.trim()) {
     secrets.push(rawUrl.trim());
   }

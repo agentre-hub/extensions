@@ -1,5 +1,7 @@
 // 只读 SQL 语句词法校验：首词白名单、单语句限制、拦截可执行注释与文件导出。
 
+import type { Dialect } from './url.ts';
+
 const ALLOWED_FIRST_KEYWORDS = new Set([
   'SELECT',
   'WITH',
@@ -11,20 +13,25 @@ const ALLOWED_FIRST_KEYWORDS = new Set([
   'VALUES',
 ]);
 
-function isWordStart(ch) {
+interface Token {
+  kind: 'word' | 'literal' | 'ident' | 'punct';
+  value: string;
+}
+
+function isWordStart(ch: string): boolean {
   return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch === '_';
 }
 
-function isWordPart(ch) {
+function isWordPart(ch: string): boolean {
   return isWordStart(ch) || (ch >= '0' && ch <= '9');
 }
 
-function readDollarTag(sql, pos) {
+function readDollarTag(sql: string, pos: number): string | null {
   const match = /^\$[A-Za-z_0-9]*\$/.exec(sql.slice(pos));
   return match ? match[0] : null;
 }
 
-function skipQuoted(sql, start, quote, allowBackslashEscape) {
+function skipQuoted(sql: string, start: number, quote: string, allowBackslashEscape: boolean): number {
   let i = start + 1;
   while (i < sql.length) {
     const ch = sql[i];
@@ -44,7 +51,7 @@ function skipQuoted(sql, start, quote, allowBackslashEscape) {
   throw new Error('SQL 语句包含未闭合的引号，请检查语法后重试');
 }
 
-function skipBlockComment(sql, start, nested) {
+function skipBlockComment(sql: string, start: number, nested: boolean): number {
   if (sql[start + 2] === '!') {
     throw new Error('不允许使用 MySQL 可执行注释（/*! ... */），请移除后重试');
   }
@@ -72,19 +79,15 @@ function skipBlockComment(sql, start, nested) {
   return i;
 }
 
-/**
- * 校验并返回单条只读 SQL（去除末尾单个分号与首尾空白）。
- * @param {string} rawSql
- * @param {'postgres'|'mysql'} [dialect='postgres']
- */
-export function validateReadOnlySql(rawSql, dialect = 'postgres') {
+/** 校验并返回单条只读 SQL（去除末尾单个分号与首尾空白）。 */
+export function validateReadOnlySql(rawSql: unknown, dialect: Dialect = 'postgres'): string {
   if (typeof rawSql !== 'string' || !rawSql.trim()) {
     throw new Error('SQL 语句不能为空，请输入一条只读查询语句');
   }
 
   const sql = rawSql;
   const isMysql = dialect === 'mysql';
-  const tokens = [];
+  const tokens: Token[] = [];
   let sawSemicolon = false;
   let semicolonIndex = -1;
   let i = 0;

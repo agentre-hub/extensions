@@ -6,7 +6,7 @@ import {
   redactSecrets,
   DEFAULT_MAX_ROWS,
   HARD_MAX_ROWS,
-} from '../src/url.mjs';
+} from '../src/url.ts';
 
 test('parseDatabaseUrl 解析 PostgreSQL 连接串与各种 sslmode', () => {
   const pg1 = parseDatabaseUrl('postgres://alice:s3cr%40t@db.example.com:5433/app_db');
@@ -64,7 +64,7 @@ test('parseDatabaseUrl 拒绝非法配置且错误不泄露密码或完整地址
   for (const raw of cases) {
     assert.throws(
       () => parseDatabaseUrl(raw),
-      (err) => {
+      (err: Error) => {
         assert.equal(typeof err.message, 'string');
         assert.ok(!err.message.includes(secret), `错误信息泄露了密钥: ${err.message}`);
         assert.ok(!err.message.includes('user:'), `错误信息泄露了凭据: ${err.message}`);

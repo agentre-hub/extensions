@@ -2,20 +2,21 @@
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { serve } from '../lib/mcp-stdio.mjs';
-import { parseMaxRows, HARD_MAX_ROWS } from './url.mjs';
+import { serve } from '../../lib/mcp-stdio.ts';
+import type { Resource, Tool } from '../../lib/mcp-stdio.ts';
+import { parseMaxRows, HARD_MAX_ROWS } from './url.ts';
 import {
   listTables,
   describeTable,
   runReadOnlyQuery,
   formatQueryResult,
   RESULT_RESOURCE_URI,
-} from './query.mjs';
+} from './query.ts';
 
 const UI_HTML_URL = new URL('../ui/result.html', import.meta.url);
 const UI_META = { ui: { resourceUri: RESULT_RESOURCE_URI } };
 
-export function createDatabaseTools(config = {}) {
+export function createDatabaseTools(config: { url?: string; maxRows?: string | number } = {}): Tool[] {
   const getUrl = () => config.url ?? process.env.URL ?? '';
   const getMaxRows = () => parseMaxRows(config.maxRows ?? process.env.MAX_ROWS);
 
@@ -48,7 +49,7 @@ export function createDatabaseTools(config = {}) {
         });
         return formatQueryResult({
           ...res,
-          maxRows: Math.min(configMaxRows, args.max_rows > 0 ? Math.floor(args.max_rows) : configMaxRows),
+          maxRows: Math.min(configMaxRows, Number(args.max_rows) > 0 ? Math.floor(Number(args.max_rows)) : configMaxRows),
           title: args.schema ? `Schema「${String(args.schema).trim()}」中的数据表：` : '数据表列表：',
         });
       },
@@ -129,7 +130,7 @@ export function createDatabaseTools(config = {}) {
   ];
 }
 
-export function createDatabaseResources() {
+export function createDatabaseResources(): Resource[] {
   return [
     {
       uri: RESULT_RESOURCE_URI,

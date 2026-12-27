@@ -1,7 +1,7 @@
 // 数据库只读查询、表列表与表结构查询编排。
 
-import { parseDatabaseUrl, parseMaxRows, HARD_MAX_ROWS } from './url.mjs';
-import { validateReadOnlySql } from './guard.mjs';
+import { parseDatabaseUrl, parseMaxRows, HARD_MAX_ROWS } from './url.ts';
+import { validateReadOnlySql } from './guard.ts';
 import {
   formatCellValue,
   formatQueryResult,
@@ -10,9 +10,11 @@ import {
   MAX_CELL_BYTES,
   MODEL_TABLE_MAX_ROWS,
   RESULT_RESOURCE_URI,
-} from './format.mjs';
-import { executePostgres } from './pg.mjs';
-import { executeMysql } from './mysql.mjs';
+} from './format.ts';
+import { executePostgres } from './pg.ts';
+import { executeMysql } from './mysql.ts';
+import type { ExecuteOptions, ResultSet } from './types.ts';
+import type { ParsedDatabaseUrl } from './url.ts';
 
 export {
   validateReadOnlySql,
@@ -27,13 +29,30 @@ export {
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
-function resolveTimeoutMs(timeoutMs) {
+interface LimitOptions {
+  /** 工具参数，未校验。 */
+  maxRows?: unknown;
+  configMaxRows?: number;
+  timeoutMs?: number;
+}
+
+interface ListTablesOptions extends LimitOptions {
+  schema?: unknown;
+}
+
+interface DescribeTableOptions {
+  table?: unknown;
+  schema?: unknown;
+  timeoutMs?: number;
+}
+
+function resolveTimeoutMs(timeoutMs: number | undefined): number {
   const n = Number(timeoutMs);
   if (!Number.isFinite(n) || n < 50) return DEFAULT_TIMEOUT_MS;
   return Math.min(DEFAULT_TIMEOUT_MS, Math.floor(n));
 }
 
-function resolveLimit(requested, fallback) {
+function resolveLimit(requested: unknown, fallback: number | undefined): number {
   const base = parseMaxRows(fallback);
   if (requested === undefined || requested === null || requested === '') {
     return base;
@@ -45,7 +64,12 @@ function resolveLimit(requested, fallback) {
   return Math.min(base, HARD_MAX_ROWS, Math.floor(num));
 }
 
-async function runDialect(parsed, rawUrl, sql, opts) {
+async function runDialect(
+  parsed: ParsedDatabaseUrl,
+  rawUrl: string,
+  sql: string,
+  opts: ExecuteOptions,
+): Promise<ResultSet> {
   try {
     if (parsed.dialect === 'postgres') {
       return await executePostgres(parsed, sql, opts);
@@ -59,7 +83,11 @@ async function runDialect(parsed, rawUrl, sql, opts) {
 /**
  * 校验并执行单条只读 SQL 查询。
  */
-export async function runReadOnlyQuery(rawUrl, sql, options = {}) {
+export async function runReadOnlyQuery(
+  rawUrl: string,
+  sql: unknown,
+  options: LimitOptions = {},
+): Promise<ResultSet> {
   const parsed = parseDatabaseUrl(rawUrl);
   const cleanSql = validateReadOnlySql(sql, parsed.dialect);
   const maxRows = resolveLimit(options.maxRows, options.configMaxRows);
@@ -70,7 +98,7 @@ export async function runReadOnlyQuery(rawUrl, sql, options = {}) {
 /**
  * 列出指定 schema 或当前数据库中的表与视图。
  */
-export async function listTables(rawUrl, options = {}) {
+export async function listTables(rawUrl: string, options: ListTablesOptions = {}): Promise<ResultSet> {
   const parsed = parseDatabaseUrl(rawUrl);
   const maxRows = resolveLimit(options.maxRows, options.configMaxRows);
   const timeoutMs = resolveTimeoutMs(options.timeoutMs);
@@ -104,8 +132,8 @@ export async function listTables(rawUrl, options = {}) {
   });
 }
 
-function splitTableRef(rawTable, rawSchema) {
-  const stripQuotes = (s) => s.trim().replace(/^["`]|["`]$/g, '');
+function splitTableRef(rawTable: unknown, rawSchema: unknown): { schema: string; table: string } {
+  const stripQuotes = (s: string) => s.trim().replace(/^["`]|["`]$/g, '');
   let schema = typeof rawSchema === 'string' ? stripQuotes(rawSchema) : '';
   let table = typeof rawTable === 'string' ? rawTable.trim() : '';
   if (!table) {
@@ -127,12 +155,12 @@ function splitTableRef(rawTable, rawSchema) {
 /**
  * 查询指定表的列结构与约束信息。
  */
-export async function describeTable(rawUrl, options = {}) {
+export async function describeTable(rawUrl: string, options: DescribeTableOptions = {}): Promise<ResultSet> {
   const parsed = parseDatabaseUrl(rawUrl);
   const { schema, table } = splitTableRef(options.table, options.schema);
   const timeoutMs = resolveTimeoutMs(options.timeoutMs);
 
-  let result;
+  let result: ResultSet;
   if (parsed.dialect === 'postgres') {
     const sql = `SELECT
         c.column_name,

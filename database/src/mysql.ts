@@ -1,11 +1,15 @@
 // MySQL 只读事务执行器：单语句模式、流式行数截断、无损文本读取与双端超时。
 
 import mysql from 'mysql2';
-import { formatCellValue } from './format.mjs';
+import type { Connection, ConnectionOptions, QueryOptions, SslOptions, TypeCastField } from 'mysql2';
+
+import { formatCellValue } from './format.ts';
+import type { Column, ExecuteOptions, ResultSet } from './types.ts';
+import type { ParsedDatabaseUrl } from './url.ts';
 
 const { Types, Charsets } = mysql;
 
-const MYSQL_TYPE_NAMES = {};
+const MYSQL_TYPE_NAMES: Record<string, string> = {};
 for (const [name, code] of Object.entries(Types || {})) {
   MYSQL_TYPE_NAMES[code] = name.toLowerCase();
 }
@@ -21,7 +25,13 @@ const BYTE_TYPES = new Set([
   Types.BLOB,
 ]);
 
-function resolveMysqlTypeName(field) {
+interface ResultField {
+  name: string;
+  columnType: number;
+  characterSet: number;
+}
+
+function resolveMysqlTypeName(field: ResultField): string {
   const base = MYSQL_TYPE_NAMES[field.columnType] || `type:${field.columnType}`;
   if (field.columnType === Types.JSON) return 'json';
   if (field.characterSet === Charsets.BINARY) {
@@ -35,14 +45,14 @@ function resolveMysqlTypeName(field) {
   return base;
 }
 
-function buildMysqlSslOption(sslMode) {
+function buildMysqlSslOption(sslMode: string): SslOptions | undefined {
   if (sslMode === 'verify') return { rejectUnauthorized: true, verifyIdentity: true };
   if (sslMode === 'require') return { rejectUnauthorized: false, verifyIdentity: false };
   return undefined;
 }
 
-function connectMysql(parsed, timeoutMs) {
-  const config = {
+function connectMysql(parsed: ParsedDatabaseUrl, timeoutMs: number): Promise<Connection> {
+  const config: ConnectionOptions = {
     host: parsed.host,
     port: parsed.port,
     user: parsed.user || undefined,
@@ -78,22 +88,22 @@ function connectMysql(parsed, timeoutMs) {
   });
 }
 
-function execSimple(conn, sql) {
+function execSimple(conn: Connection, sql: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
     conn.query(sql, (err, res) => (err ? reject(err) : resolve(res)));
   });
 }
 
-function withTimeout(promise, timeoutMs, onTimeout) {
-  let timer;
-  const timeoutPromise = new Promise((_, reject) => {
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () => void): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       try {
         onTimeout();
       } catch {
         // 忽略清理异常
       }
-      const err = new Error('Query read timeout');
+      const err: NodeJS.ErrnoException = new Error('Query read timeout');
       err.code = 'ETIMEDOUT';
       reject(err);
     }, timeoutMs);
@@ -101,21 +111,27 @@ function withTimeout(promise, timeoutMs, onTimeout) {
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
 }
 
-function streamMysqlQuery(conn, sql, values, maxRows, onDestroy) {
+function streamMysqlQuery(
+  conn: Connection,
+  sql: string,
+  values: string[],
+  maxRows: number,
+  onDestroy: () => void,
+): Promise<ResultSet> {
   return new Promise((resolve, reject) => {
-    let rawFields = [];
-    let columns = [];
-    const rows = [];
+    let rawFields: ResultField[] = [];
+    let columns: Column[] = [];
+    const rows: ResultSet['rows'] = [];
     let colIdx = 0;
     let settled = false;
 
-    const finish = (fn, arg) => {
+    const finish = <T>(fn: (value: T) => void, arg: T) => {
       if (settled) return;
       settled = true;
       fn(arg);
     };
 
-    const typeCast = (field) => {
+    const typeCast = (field: TypeCastField) => {
       const meta = rawFields[colIdx];
       if (rawFields.length > 0) {
         colIdx = (colIdx + 1) % rawFields.length;
@@ -133,13 +149,14 @@ function streamMysqlQuery(conn, sql, values, maxRows, onDestroy) {
       return field.string();
     };
 
-    const queryOpts = { sql, rowsAsArray: true, typeCast };
+    const queryOpts: QueryOptions = { sql, rowsAsArray: true, typeCast };
     if (Array.isArray(values) && values.length > 0) {
       queryOpts.values = values;
     }
     const q = conn.query(queryOpts);
 
-    q.on('fields', (fields) => {
+    // 语句不返回结果集时没有列信息
+    q.on('fields', (fields: ResultField[] | undefined) => {
       rawFields = Array.isArray(fields) ? fields : [];
       colIdx = 0;
       columns = rawFields.map((f) => ({
@@ -148,7 +165,7 @@ function streamMysqlQuery(conn, sql, values, maxRows, onDestroy) {
       }));
     });
 
-    q.on('result', (row) => {
+    q.on('result', (row: unknown) => {
       if (settled) return;
       if (!Array.isArray(row)) return;
       if (rows.length >= maxRows) {
@@ -164,7 +181,7 @@ function streamMysqlQuery(conn, sql, values, maxRows, onDestroy) {
       finish(resolve, { columns, rows, truncated: false });
     });
 
-    q.on('error', (err) => {
+    q.on('error', (err: Error) => {
       finish(reject, err);
     });
   });
@@ -173,7 +190,11 @@ function streamMysqlQuery(conn, sql, values, maxRows, onDestroy) {
 /**
  * 在独立连接的只读事务中流式执行单条 MySQL 语句并始终回滚与关闭。
  */
-export async function executeMysql(parsed, sql, { values = [], maxRows, timeoutMs }) {
+export async function executeMysql(
+  parsed: ParsedDatabaseUrl,
+  sql: string,
+  { values = [], maxRows, timeoutMs }: ExecuteOptions,
+): Promise<ResultSet> {
   const conn = await connectMysql(parsed, timeoutMs);
   let destroyed = false;
 
@@ -207,7 +228,7 @@ export async function executeMysql(parsed, sql, { values = [], maxRows, timeoutM
   } finally {
     if (!destroyed) {
       await execSimple(conn, 'ROLLBACK').catch(() => {});
-      await new Promise((resolve) => {
+      await new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
           destroyConn();
           resolve();
