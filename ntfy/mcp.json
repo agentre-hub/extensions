@@ -4,7 +4,7 @@
     "ntfy": {
       "type": "stdio",
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/server.mjs"],
+      "args": ["${PLUGIN_ROOT}/dist/server.mjs"],
       "env": {
         "PLUGIN_DATA": "${PLUGIN_DATA}"
       }

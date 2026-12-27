@@ -1,7 +1,7 @@
 // ntfy 官方插件入口：仅接收 Agentre 事件并推送到指定 ntfy 主题，不申请回调能力。
 
-import { serve } from './lib/mcp-stdio.mjs';
-import { createNtfyPublisher } from './ntfy-client.mjs';
+import { serve } from '../../lib/mcp-stdio.ts';
+import { createNtfyPublisher } from './ntfy-client.ts';
 
 const serverUrl = (process.env.NTFY_SERVER_URL || 'https://ntfy.sh').trim();
 const topic = (process.env.NTFY_TOPIC || '').trim();

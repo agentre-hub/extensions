@@ -155,7 +155,7 @@
             "type": "stdio",
             "command": "node",
             "args": [
-              "${PLUGIN_ROOT}/server.mjs"
+              "${PLUGIN_ROOT}/dist/server.mjs"
             ],
             "env_keys": [
               "PLUGIN_DATA"

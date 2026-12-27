@@ -4,44 +4,36 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { createNtfyPublisher } from '../ntfy-client.mjs';
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 
-const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { listenLocal, startMcp, waitFor } from '../../lib/test/support.ts';
+import { createNtfyPublisher } from '../src/ntfy-client.ts';
 
-async function waitFor(fn, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error('等待条件超时');
+const PLUGIN_DIR = path.resolve(import.meta.dirname, '..');
+
+/** 假 ntfy 服务收到的一次发布。 */
+interface Received {
+  method?: string;
+  url?: string;
+  headers: IncomingHttpHeaders;
+  body: { topic: string; title: string; message: string; priority: number; click?: string };
 }
 
-async function startFakeNtfyServer(handler) {
-  const received = [];
+async function startFakeNtfyServer(handler?: (req: IncomingMessage, res: ServerResponse) => void) {
+  const received: Received[] = [];
   const server = http.createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
-    const entry = {
-      method: req.method,
-      url: req.url,
-      headers: req.headers,
-      body: body ? JSON.parse(body) : null,
-    };
-    received.push(entry);
+    received.push({ method: req.method, url: req.url, headers: req.headers, body: JSON.parse(body) });
     if (handler) {
-      handler(req, res, entry, received.length);
+      handler(req, res);
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ id: `msg-${received.length}` }));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
   return {
-    baseUrl: `http://127.0.0.1:${port}`,
+    baseUrl: await listenLocal(server),
     received,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
@@ -57,7 +49,7 @@ test('ntfy 通过 JSON 发布 API 发送 UTF-8 中文标题、优先级、点击
       topic: 'agentre-alerts',
       token: 'tk_super_secret_ntfy_123',
       dataDir,
-      stderr: { write: (s) => { stderrBuf += s; } },
+      stderr: { write: (s: string) => { stderrBuf += s; } },
     });
 
     const ev1 = {
@@ -106,7 +98,7 @@ test('ntfy 通过 JSON 发布 API 发送 UTF-8 中文标题、优先级、点击
       topic: 'agentre-alerts',
       token: 'tk_super_secret_ntfy_123',
       dataDir,
-      stderr: { write: (s) => { stderrBuf += s; } },
+      stderr: { write: (s: string) => { stderrBuf += s; } },
     });
     const res2 = await pub2.handleEvents([ev1]);
     assert.deepEqual(res2.skipped, ['evt-ntfy-1']);
@@ -139,7 +131,7 @@ test('ntfy 遇到 429 遵守 Retry-After 重试且错误日志不泄漏令牌', 
       serverUrl: srv.baseUrl,
       topic: 't1',
       token,
-      stderr: { write: (s) => { stderrBuf += s; } },
+      stderr: { write: (s: string) => { stderrBuf += s; } },
     });
     await pub.handleEvents([{ id: 'e-429', kind: 'session.failed', title: '失败会话', error: '超时' }]);
     await waitFor(() => attempts === 2);
@@ -154,74 +146,33 @@ test('ntfy MCP stdio 端到端：隐藏工具声明与事件推送不泄漏密�
   const token = 'tk_mcp_e2e_secret_777';
   const srv = await startFakeNtfyServer();
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ntfy-e2e-'));
-  const child = spawn(process.execPath, [path.join(PLUGIN_DIR, 'server.mjs')], {
-    env: {
-      ...process.env,
-      NTFY_SERVER_URL: srv.baseUrl,
-      NTFY_TOPIC: 'demo-topic',
-      NTFY_TOKEN: token,
-      PLUGIN_DATA: dataDir,
-    },
-    stdio: ['pipe', 'pipe', 'pipe'],
+  const mcp = startMcp(path.join(PLUGIN_DIR, 'dist/server.mjs'), {
+    NTFY_SERVER_URL: srv.baseUrl,
+    NTFY_TOPIC: 'demo-topic',
+    NTFY_TOKEN: token,
+    PLUGIN_DATA: dataDir,
   });
-  let stderrBuf = '';
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (c) => { stderrBuf += c; });
-
-  const responses = [];
-  let outBuf = '';
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (c) => {
-    outBuf += c;
-    let idx;
-    while ((idx = outBuf.indexOf('\n')) !== -1) {
-      const line = outBuf.slice(0, idx).trim();
-      outBuf = outBuf.slice(idx + 1);
-      if (line) responses.push(JSON.parse(line));
-    }
-  });
-
-  async function rpc(msg) {
-    const before = responses.length;
-    child.stdin.write(JSON.stringify(msg) + '\n');
-    const deadline = Date.now() + 8000;
-    while (responses.length <= before) {
-      if (Date.now() > deadline) throw new Error('MCP 响应超时');
-      await new Promise((r) => setTimeout(r, 10));
-    }
-    return responses[before];
-  }
 
   try {
-    const init = await rpc({
-      jsonrpc: '2.0', id: 1, method: 'initialize',
-      params: { protocolVersion: '2025-11-25', capabilities: {} },
-    });
+    const init = await mcp.initialize();
     assert.equal(init.result.protocolVersion, '2025-11-25');
 
-    const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const list = await mcp.listTools();
     assert.equal(list.result.tools.length, 1);
     assert.equal(list.result.tools[0].name, 'agentre_events');
     assert.deepEqual(list.result.tools[0]._meta, { ui: { visibility: [] } });
 
-    const call = await rpc({
-      jsonrpc: '2.0', id: 3, method: 'tools/call',
-      params: {
-        name: 'agentre_events',
-        arguments: {
-          events: [{ id: 'e-mcp-1', kind: 'app.stopped', app: { id: 'status', name: '状态面板' } }],
-          context: { people: [], agents: [], defaultAgent: null, can: { reply: false, approve: false, create: false } },
-        },
-      },
+    const call = await mcp.callTool('agentre_events', {
+      events: [{ id: 'e-mcp-1', kind: 'app.stopped', app: { id: 'status', name: '状态面板' } }],
+      context: { people: [], agents: [], defaultAgent: null, can: { reply: false, approve: false, create: false } },
     });
     assert.equal(call.result.isError, undefined);
     assert.ok(list.result.tools[0].inputSchema.properties.context);
     await waitFor(() => srv.received.length === 1);
     assert.match(srv.received[0].body.title, /应用已停止/);
-    assert.equal(stderrBuf.includes(token), false);
+    assert.equal(mcp.stderr.includes(token), false);
   } finally {
-    child.kill();
-    await new Promise((r) => child.once('exit', r));
+    await mcp.stop();
     await srv.close();
     await fs.rm(dataDir, { recursive: true, force: true });
   }
@@ -254,7 +205,7 @@ test('ntfy 缺陷2：502 重试与重启恢复、4xx 丢弃只记一条日志', 
       dataDir,
       deliveryBackoffBaseMs: 20,
       deliveryBackoffMaxMs: 60,
-      stderr: { write: (s) => { stderrBuf += s; } },
+      stderr: { write: (s: string) => { stderrBuf += s; } },
     });
     const res = await pub1.handleEvents([{ id: 'ntfy-502', kind: 'turn.ended', title: '重试测试', body: 'ok' }]);
     assert.deepEqual(res.accepted, ['ntfy-502']);
@@ -268,7 +219,7 @@ test('ntfy 缺陷2：502 重试与重启恢复、4xx 丢弃只记一条日志', 
       dataDir,
       deliveryBackoffBaseMs: 20,
       deliveryBackoffMaxMs: 60,
-      stderr: { write: (s) => { stderrBuf += s; } },
+      stderr: { write: (s: string) => { stderrBuf += s; } },
     });
     const deadline2 = Date.now() + 3000;
     while (attempts < 3 && Date.now() < deadline2) await new Promise((r) => setTimeout(r, 15));

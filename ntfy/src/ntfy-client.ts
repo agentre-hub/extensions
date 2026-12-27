@@ -3,17 +3,32 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { errorInfo, HttpError } from '../../lib/errors.ts';
+import type { AgentreEvent, EventsResult } from '../../lib/events.ts';
+
 const MAX_SEEN = 1000;
 const MAX_QUEUE = 100;
 const DEFAULT_MAX_AGE_MS = 30 * 60 * 1000;
 const DEFAULT_BACKOFF_BASE_MS = 1000;
 const DEFAULT_BACKOFF_MAX_MS = 60000;
 
-function loadState(filePath, legacySeenFile) {
-  const empty = { seenEventIds: [], deliveryQueue: [] };
+interface Delivery {
+  event: AgentreEvent;
+  enqueuedAt: number;
+  attempts: number;
+  nextAttemptAt: number;
+}
+
+interface PublisherState {
+  seenEventIds: string[];
+  deliveryQueue: Delivery[];
+}
+
+function loadState(filePath: string, legacySeenFile: string): PublisherState {
+  const empty: PublisherState = { seenEventIds: [], deliveryQueue: [] };
   if (!filePath) return empty;
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<PublisherState> | null;
     if (parsed && typeof parsed === 'object') {
       return {
         seenEventIds: Array.isArray(parsed.seenEventIds) ? parsed.seenEventIds.slice(-MAX_SEEN) : [],
@@ -24,7 +39,7 @@ function loadState(filePath, legacySeenFile) {
     // 兼容旧版 seen.json
     if (legacySeenFile) {
       try {
-        const legacy = JSON.parse(fs.readFileSync(legacySeenFile, 'utf8'));
+        const legacy: unknown = JSON.parse(fs.readFileSync(legacySeenFile, 'utf8'));
         if (Array.isArray(legacy)) {
           return { seenEventIds: legacy.slice(-MAX_SEEN), deliveryQueue: [] };
         }
@@ -36,7 +51,7 @@ function loadState(filePath, legacySeenFile) {
   return empty;
 }
 
-function saveState(dataDir, filePath, state) {
+function saveState(dataDir: string, filePath: string, state: PublisherState): void {
   if (!filePath) return;
   try {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -48,18 +63,28 @@ function saveState(dataDir, filePath, state) {
   }
 }
 
-function redact(msg, secret) {
+function redact(msg: string, secret: string): string {
   const s = String(msg ?? '');
   return secret ? s.split(secret).join('***') : s;
 }
 
-function buildPayload(topic, event) {
+/** ntfy 的 JSON 发布格式：https://docs.ntfy.sh/publish/#publish-as-json */
+interface NtfyMessage {
+  topic: string;
+  title: string;
+  message: string;
+  priority: number;
+  tags: string[];
+  click?: string;
+}
+
+function buildPayload(topic: string, event: AgentreEvent): NtfyMessage {
   const kind = event?.kind || '';
   const pending = event?.pending;
 
   let label = '通知';
   let priority = 3;
-  const tags = [];
+  const tags: string[] = [];
 
   if (kind === 'turn.ended') {
     label = '回合已完成';
@@ -82,8 +107,8 @@ function buildPayload(topic, event) {
   const subject = event?.title || event?.app?.name || event?.conversationId || '';
   const title = subject ? `${label} · ${subject}` : label;
 
-  const lines = [];
-  const meta = [];
+  const lines: string[] = [];
+  const meta: string[] = [];
   if (event?.agent?.name) meta.push(`Agent：${event.agent.name}`);
   if (event?.device?.name) meta.push(`设备：${event.device.name}`);
   if (meta.length > 0) lines.push(meta.join(' · '));
@@ -92,7 +117,7 @@ function buildPayload(topic, event) {
   if (event?.error) lines.push(`错误：${event.error}`);
   if (event?.body) lines.push(String(event.body));
 
-  const payload = {
+  const payload: NtfyMessage = {
     topic,
     title,
     message: lines.join('\n') || title,
@@ -105,7 +130,7 @@ function buildPayload(topic, event) {
   return payload;
 }
 
-function parseRetryAfterMs(headerVal) {
+function parseRetryAfterMs(headerVal: string | null): number {
   if (!headerVal) return 1000;
   const secs = Number(headerVal);
   if (Number.isFinite(secs) && secs >= 0) {
@@ -118,11 +143,20 @@ function parseRetryAfterMs(headerVal) {
   return 1000;
 }
 
-/**
- * 创建 ntfy 事件发布器。
- * @param {{ serverUrl: string, topic: string, token?: string, dataDir?: string, stderr?: { write(s: string): void }, timeoutMs?: number }} opts
- */
-export function createNtfyPublisher(opts) {
+export interface NtfyPublisherOptions {
+  serverUrl: string;
+  topic: string;
+  token?: string;
+  dataDir?: string;
+  stderr?: { write(s: string): unknown };
+  timeoutMs?: number;
+  deliveryBackoffBaseMs?: number;
+  deliveryBackoffMaxMs?: number;
+  deliveryMaxAgeMs?: number;
+}
+
+/** 创建 ntfy 事件发布器。 */
+export function createNtfyPublisher(opts: NtfyPublisherOptions) {
   const serverUrl = String(opts.serverUrl || 'https://ntfy.sh').replace(/\/+$/, '');
   const topic = String(opts.topic || '').trim();
   const token = String(opts.token || '').trim();
@@ -140,13 +174,13 @@ export function createNtfyPublisher(opts) {
 
   let stopped = false;
   let draining = false;
-  let retryTimer = null;
+  let retryTimer: NodeJS.Timeout | null = null;
 
-  function persist() {
+  function persist(): void {
     saveState(dataDir, stateFile, state);
   }
 
-  function logWarn(msg) {
+  function logWarn(msg: string): void {
     try {
       stderr.write(`[ntfy] WARN: ${redact(msg, token)}\n`);
     } catch {
@@ -154,7 +188,7 @@ export function createNtfyPublisher(opts) {
     }
   }
 
-  function markSeen(id) {
+  function markSeen(id: string): void {
     if (!id || seenSet.has(id)) return;
     seenSet.add(id);
     state.seenEventIds.push(id);
@@ -165,9 +199,9 @@ export function createNtfyPublisher(opts) {
     persist();
   }
 
-  async function publishOnce(event) {
+  async function publishOnce(event: AgentreEvent): Promise<void> {
     const payload = buildPayload(topic, event);
-    const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json; charset=utf-8' };
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }
@@ -183,27 +217,25 @@ export function createNtfyPublisher(opts) {
         signal: controller.signal,
       });
       if (res.status === 429) {
-        const err = new Error('ntfy 限流（429）');
-        err.status = 429;
-        err.retryAfterMs = parseRetryAfterMs(res.headers.get('retry-after'));
-        throw err;
+        throw new HttpError('ntfy 限流（429）', {
+          status: 429,
+          retryAfterMs: parseRetryAfterMs(res.headers.get('retry-after')),
+        });
       }
       if (!res.ok) {
-        const err = new Error(`HTTP ${res.status}`);
-        err.status = res.status;
-        throw err;
+        throw new HttpError(`HTTP ${res.status}`, { status: res.status });
       }
     } finally {
       clearTimeout(timer);
     }
   }
 
-  function isPermanent4xx(err) {
-    const st = Number(err?.status);
+  function isPermanent4xx(status: number | undefined): boolean {
+    const st = Number(status);
     return Number.isFinite(st) && st >= 400 && st < 500 && st !== 429;
   }
 
-  function scheduleDrain(delayMs = 0) {
+  function scheduleDrain(delayMs = 0): void {
     if (stopped || draining) return;
     if (retryTimer) {
       clearTimeout(retryTimer);
@@ -222,10 +254,10 @@ export function createNtfyPublisher(opts) {
     if (typeof retryTimer.unref === 'function') retryTimer.unref();
   }
 
-  async function drain() {
+  async function drain(): Promise<void> {
     if (stopped || draining) return;
     draining = true;
-    let scheduleLaterMs = null;
+    let scheduleLaterMs: number | null = null;
     try {
       while (!stopped && state.deliveryQueue.length > 0) {
         const item = state.deliveryQueue[0];
@@ -245,21 +277,22 @@ export function createNtfyPublisher(opts) {
           state.deliveryQueue.shift();
           persist();
         } catch (err) {
-          if (isPermanent4xx(err)) {
-            logWarn(`推送失败（HTTP ${err.status}，永久错误，已丢弃，event=${item.event?.id || ''}）`);
+          const { status, message, retryAfterMs } = errorInfo(err);
+          if (isPermanent4xx(status)) {
+            logWarn(`推送失败（HTTP ${status}，永久错误，已丢弃，event=${item.event?.id || ''}）`);
             state.deliveryQueue.shift();
             persist();
             continue;
           }
           const attempts = (item.attempts || 0) + 1;
           const expDelay = Math.min(backoffBaseMs * 2 ** (attempts - 1), backoffMaxMs);
-          const retryDelay = err?.status === 429 && typeof err.retryAfterMs === 'number'
-            ? Math.min(Math.max(err.retryAfterMs, 0), backoffMaxMs)
+          const retryDelay = status === 429 && typeof retryAfterMs === 'number'
+            ? Math.min(Math.max(retryAfterMs, 0), backoffMaxMs)
             : expDelay;
           item.attempts = attempts;
           item.nextAttemptAt = Date.now() + retryDelay;
           persist();
-          logWarn(`推送失败，将在 ${retryDelay}ms 后第 ${attempts} 次重试（event=${item.event?.id || ''}）：${err?.message || err}`);
+          logWarn(`推送失败，将在 ${retryDelay}ms 后第 ${attempts} 次重试（event=${item.event?.id || ''}）：${message || err}`);
           scheduleLaterMs = retryDelay;
           break;
         }
@@ -279,10 +312,10 @@ export function createNtfyPublisher(opts) {
   }
 
   return {
-    async handleEvents(events) {
-      const list = Array.isArray(events) ? events : [];
-      const accepted = [];
-      const skipped = [];
+    async handleEvents(events: unknown): Promise<EventsResult> {
+      const list: (AgentreEvent | null)[] = Array.isArray(events) ? events : [];
+      const accepted: string[] = [];
+      const skipped: string[] = [];
       const now = Date.now();
 
       for (const ev of list) {
@@ -309,7 +342,7 @@ export function createNtfyPublisher(opts) {
       return { accepted, skipped };
     },
 
-    stop() {
+    stop(): void {
       stopped = true;
       if (retryTimer) {
         clearTimeout(retryTimer);
