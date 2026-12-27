@@ -11,30 +11,32 @@ Agentre 内置本仓库为官方来源。如需手动添加（用于开发、镜
 
 ## 开发与测试
 
-安装后由设备上的 Node.js 直接运行，不会安装依赖，也不会构建：有构建步骤的扩展（`database`、`cards`、`remote-desktop`）把第三方代码打进产物，产物随源码一起提交，CI 会重新构建并核对；其余扩展没有第三方依赖。测试用 Node.js 内置的测试运行器（`node --test`），`cards` 的界面另用 Vitest。`remote-desktop` 用 TypeScript 写成，测试需要 Node.js 22.18 或更高版本，构建方法见它的 [README](remote-desktop/README.md#开发)。
+源码与测试是 TypeScript，用 Vite 打包。安装后由用户设备上的 `node` 直接运行产物，不安装依赖也不构建，所以**产物要和源码一起提交**，CI 会重新构建并核对两者一致。
+
+开发需要 Node.js 22.18 或更高版本（直接运行 `.ts`）和 pnpm；产物支持 Node.js 20（远程桌面从 20.12 起），飞书插件要求 22。
 
 ```bash
-# 运行状态面板与校验脚本的单元测试（清除当前宿主可能注入的 agrctl 环境变量）
-env -u AGENTRE_CTL_ENDPOINT -u AGENTRE_CTL_TOKEN node --test status-panel scripts
-
-# 修改根 lib/ 公共模块后同步到各插件目录
-node lib/sync.mjs
-
-# 根据 index.json 重新生成市场目录 catalog.json
-node scripts/build-catalog.mjs
-
-# 校验 index.json、全部清单、符号链接、lib 副本与 catalog.json 新鲜度
-node scripts/check.mjs
+pnpm install                 # 依赖统一装在仓库根目录
+pnpm build                   # 重新构建全部产物；pnpm build ntfy cards 只构建这几个
+pnpm typecheck
+pnpm test                    # 单元测试，其中端到端用例启动的是打包后的产物
+pnpm test:ui                 # 卡片界面的组件测试
+pnpm catalog                 # 改了任何清单、图标或界面产物后，重新生成 catalog.json
+pnpm check                   # 校验 index.json、全部清单、符号链接、清单指向的文件与 catalog.json
 ```
+
+只跑一个扩展的测试：`node --test 'ntfy/test/*.test.ts'`。在 Agentre 会话里运行时，先用 `env -u AGENTRE_CTL_ENDPOINT -u AGENTRE_CTL_TOKEN` 去掉宿主注入的 agrctl 环境变量。
+
+Agentre 按 `plugin.json` 的 `version` 是否变化判断插件有没有更新：要让已安装的用户收到修复，必须改版本号；不改版本号的改动只影响之后新安装的用户。应用安装后没有更新检查。
 
 ## 目录结构
 
 ```text
 .
 ├── index.json            # 市场入口索引（声明全部插件与应用的 id 和相对路径）
-├── catalog.json          # 由 scripts/build-catalog.mjs 生成的扁平目录摘要（供 HTTPS 索引读取）
-├── lib/                  # 跨插件复用的公共模块（sync.mjs 负责同步到各插件目录）
-├── scripts/              # 目录生成与仓库一致性校验脚本及测试
+├── catalog.json          # 由 scripts/build-catalog.ts 生成的扁平目录摘要（供 HTTPS 索引读取）
+├── lib/                  # 跨扩展复用的公共模块，构建时打进各扩展的产物
+├── scripts/              # 构建、目录生成与仓库校验脚本及测试
 ├── telegram/             # 官方插件：Telegram
 ├── feishu/               # 官方插件：飞书
 ├── ntfy/                 # 官方插件：ntfy
@@ -47,6 +49,8 @@ node scripts/check.mjs
 └── remote-desktop/       # 官方应用：远程桌面
 ```
 
+带本地程序的扩展里，`src/server.ts` 是入口，`dist/server.mjs` 是产物，`mcp.json` 或 `app.json` 指向产物；`linear` 只有清单，没有代码。`remote-desktop` 的服务端入口是 `src/server/main.ts`，另有打包到 `dist/public/` 的网页，见它的 [README](remote-desktop/README.md#开发)。新增这类扩展时，把目录名加进 `scripts/build.ts` 的 `SERVERS`。
+
 ## 界面插件
 
 插件可以在 `plugin.json` 的 `extensions.com.agentrehub.ui` 中声明界面部分，由桌面端与控制台共用：
@@ -56,7 +60,7 @@ node scripts/check.mjs
 - `actions`：需要的动作，可选 `message`、`open-link`、`call`、`expand`、`draft`、`remote-images`（显示任意 HTTPS 网站的图片）；声明 `call` 的插件必须提供 MCP 服务。
 - `domains`：允许访问的网站（裸主机名或不含路径的 `https://` origin）。
 
-只有界面、没有 MCP 服务与技能的插件同样合法。`scripts/check.mjs` 会按上述规则校验，并在插件带有构建脚本时检查 `mcp.json` 引用的构建产物已提交；`scripts/build-catalog.mjs` 会把规范化后的界面清单（含接管内容与动作）写入目录条目的 `manifest.ui`。
+只有界面、没有 MCP 服务与技能的插件同样合法。`pnpm check` 会按上述规则校验；`pnpm catalog` 会把规范化后的界面清单（含接管内容与动作）写入目录条目的 `manifest.ui`。
 
 ## 收录清单
 

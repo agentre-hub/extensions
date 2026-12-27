@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SurfaceProtocolError, type SurfaceClient, type SurfaceState, type SurfaceValues } from './surface-client.mjs';
-import { createMermaidAssetLoader } from './surface-host';
-import { MERMAID_ASSET_PATH } from './card-state';
-import { DiagramSurfaceApp } from './diagram-page';
+import { SurfaceProtocolError, type SurfaceClient, type SurfaceState } from './surface-client.ts';
+import { createMermaidAssetLoader } from './surface-host.ts';
+import { MERMAID_ASSET_PATH } from './card-state.ts';
+import { DiagramSurfaceApp } from './diagram-page.tsx';
 
 const mockState = vi.hoisted(() => ({
   renders: [] as Array<Record<string, unknown>>,

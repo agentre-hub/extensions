@@ -13,13 +13,15 @@ Agentre 官方界面插件，基于 `simple-intelligent-ui` 显示两种内容�
 
 ## 构建与测试
 
-```bash
-cd cards
-pnpm install
-pnpm run build     # 生成自包含 ui/index.html（≤ 1 MiB）、ui/mermaid.min.js、skills/cards/{SKILL,reference}.md 与 THIRD_PARTY_LICENSES.txt
-pnpm test          # 运行节点单测、技能校验、组件协议测试与全部官方示例渲染测试
-pnpm run typecheck # TypeScript 类型检查
+在仓库根目录运行：
 
-# 在真实 SurfaceFrame 中运行 Playwright 端到端检查（需提供本地 agentre 仓库路径，且已安装其 frontend 与 e2e 依赖）
-AGENTRE_REPO=/path/to/agentre pnpm run test:e2e
+```bash
+pnpm install
+pnpm build cards   # 生成自包含 ui/index.html（≤ 1 MiB）、ui/mermaid.min.js、skills/cards/{SKILL,reference}.md 与 THIRD_PARTY_LICENSES.txt
+pnpm test:ui       # 组件测试与全部官方示例渲染测试
+node --test 'cards/test/*.test.ts'   # 清单、技能与协议客户端测试，并核对产物与源码一致
+
+# 在真实 SurfaceFrame 中运行 Playwright 端到端检查：需要本地 agentre 仓库并已安装其 frontend 依赖
+pnpm exec playwright install chromium webkit
+AGENTRE_REPO=/path/to/agentre pnpm test:e2e
 ```

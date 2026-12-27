@@ -4,7 +4,7 @@ import {
   type CardMessages,
 } from 'simple-intelligent-ui/react';
 
-import { isChineseLocale } from './surface-host';
+import { isChineseLocale } from './surface-host.ts';
 
 export interface SurfacePluginMessages {
   card: Required<CardMessages>;

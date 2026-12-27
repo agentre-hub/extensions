@@ -13,28 +13,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: database/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: "*/pnpm-lock.yaml"
-      - name: Install plugin dependencies
-        run: |
-          for dir in database cards remote-desktop; do
-            (cd "$dir" && pnpm install --frozen-lockfile)
-          done
-      - name: Run unit tests
-        run: node --test
+          cache-dependency-path: "**/pnpm-lock.yaml"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # 在构建之前：清单指向的产物没有提交时，这一步要能发现。
       - name: Validate repository manifests and catalog
-        run: node scripts/check.mjs
-      - name: Typecheck, test and rebuild the UI plugin
-        working-directory: cards
-        run: pnpm typecheck && pnpm test && pnpm build
-      - name: Typecheck and rebuild the remote desktop app
-        working-directory: remote-desktop
-        run: pnpm typecheck && pnpm build
+        run: pnpm check
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Run unit tests
+        run: pnpm test
+      - name: Run UI component tests
+        run: pnpm test:ui
+      - name: Rebuild every extension
+        run: pnpm build
       # 未跟踪的文件也算：少提交一个产物，安装后就跑不起来。
       - name: Committed builds match their sources
         run: git add --all && git diff --cached --exit-code
+      # 产物由用户设备上的 node 运行，声明支持 Node 20（远程桌面从 20.12 起；飞书要求 22，不在此列）。
+      - name: Built servers run on Node 20
+        run: |
+          EXTENSION_NODE="$(npx -y node@20.0.0 -p process.execPath)" \
+            node --test {browser,database,github,ntfy,status-panel,telegram}/test/*.test.ts
+          EXTENSION_NODE="$(npx -y node@20.12.0 -p process.execPath)" \
+            node --test remote-desktop/test/process.test.ts

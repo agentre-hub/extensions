@@ -2,8 +2,8 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import galleryFixtures from '../test/fixtures/gallery-0.6.0.json';
-import { CardSurfaceApp } from './card-page';
-import type { SurfaceClient, SurfaceState } from './surface-client.mjs';
+import { CardSurfaceApp } from './card-page.tsx';
+import type { SurfaceClient, SurfaceState } from './surface-client.ts';
 
 interface GalleryEntry {
   id: string;

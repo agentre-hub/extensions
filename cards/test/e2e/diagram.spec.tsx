@@ -1,19 +1,10 @@
-import { createRequire } from "node:module";
-import path from "node:path";
+import { expect, test } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
-const agentreRoot = process.env.AGENTRE_REPO?.trim();
-if (!agentreRoot) {
-  throw new Error(
-    "AGENTRE_REPO environment variable is required (path to an agentre checkout with e2e dependencies installed).",
-  );
-}
-const require = createRequire(path.join(agentreRoot, "e2e/package.json"));
-const { expect, test } = require("@playwright/test");
-
-const innerFrame = (page: any) =>
+const innerFrame = (page: Page) =>
   page.frameLocator("iframe").frameLocator("#agentre-sandbox-inner");
 
-async function openHarness(page: any, query: string) {
+async function openHarness(page: Page, query: string) {
   await page.goto(`/diagram.html?${query}`);
   await expect(page.getByTestId("host-ready")).toHaveText("ready");
   return innerFrame(page);
@@ -186,7 +177,7 @@ test("wide diagrams stay within the container width", async ({ page }) => {
 });
 
 test("nothing is requested from the network", async ({ page }) => {
-  const requests = [];
+  const requests: Request[] = [];
   page.on("request", (request) => requests.push(request));
 
   await page.goto("/diagram.html?preset=flowchart&complete=true&theme=dark&locale=en-US");

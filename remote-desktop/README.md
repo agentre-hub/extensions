@@ -71,20 +71,18 @@ VNC 本身不加密画面和输入。VNC 服务器在另一台机器上时，请
 
 ## 开发
 
-TypeScript 写成，开发需要 Node.js 22.18 或更高版本（测试直接运行 `.ts`），先 `pnpm install`。
+安装依赖、类型检查等见[仓库说明](../README.md#开发与测试)。
 
 | 位置 | 内容 |
 | --- | --- |
 | `src/web/` | 网页：`index.html`、`style.css` 与脚本，打包到 `dist/public/` |
 | `src/server/` | 服务端，打包成 `dist/server.mjs`；入口是 `main.ts` |
+| `build.ts` | 打包方法与第三方许可清单 |
 | `test/` | 测试。逻辑直接测源码；网页与进程测的是 `dist/`，改完要先构建 |
 
 ```bash
-pnpm build      # 用 Vite 打包网页与服务端，并更新 THIRD_PARTY_LICENSES.txt
-pnpm typecheck
-pnpm test
+pnpm build remote-desktop
+node --test 'remote-desktop/test/*.test.ts'
 ```
 
-用户安装后不会再构建，所以 `dist/` 要一起提交；CI 会重新打包并核对。
-
-`pnpm test` 会用本机的 Chromium 或 Chrome 打开页面、连接测试里的假 VNC 服务器，没有浏览器时跳过这部分；设 `REMOTE_DESKTOP_BROWSER=webkit` 换成 WebKit。触屏用例在 Chromium 里发真的多点触摸，WebKit 没有这个入口，在页面里合成事件。
+测试会用本机的 Chromium 或 Chrome 打开页面、连接测试里的假 VNC 服务器，没有浏览器时跳过这部分；设 `REMOTE_DESKTOP_BROWSER=webkit` 换成 WebKit。触屏用例在 Chromium 里发真的多点触摸，WebKit 没有这个入口，在页面里合成事件。

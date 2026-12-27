@@ -1,0 +1,43 @@
+{
+  "name": "agentre-extensions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agentre 官方插件与应用的构建与测试工具",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "catalog": "node scripts/build-catalog.ts",
+    "check": "node scripts/check.ts",
+    "test": "node --test '**/*.test.ts'",
+    "test:ui": "vitest run --config cards/vitest.config.ts",
+    "test:e2e": "node scripts/ui-e2e/run.ts cards",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@novnc/novnc": "1.7.0",
+    "mysql2": "3.26.6",
+    "pg": "8.23.1",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "simple-intelligent-ui": "0.6.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.60.0",
+    "@testing-library/react": "16.3.2",
+    "@types/node": "22.19.1",
+    "@types/novnc__novnc": "1.7.0",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "happy-dom": "20.11.2",
+    "playwright-core": "1.62.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.6",
+    "vitest": "4.1.1"
+  }
+}

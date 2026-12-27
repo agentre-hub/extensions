@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CardSurfaceApp } from './card-page';
-import { stripPasswordFields } from './card-state';
-import { SurfaceProtocolError, type SurfaceClient, type SurfaceState, type SurfaceValues } from './surface-client.mjs';
+import { CardSurfaceApp } from './card-page.tsx';
+import { stripPasswordFields } from './card-state.ts';
+import { SurfaceProtocolError, type SurfaceClient, type SurfaceState, type SurfaceValues } from './surface-client.ts';
 
 interface RecordedCall {
   method: string;

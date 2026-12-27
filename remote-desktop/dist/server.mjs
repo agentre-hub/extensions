@@ -6,7 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { once } from "node:events";
 import { Duplex } from "node:stream";
-// src/server/vnc.ts
+// remote-desktop/src/server/vnc.ts
 var SECURITY_NONE = 1;
 var SECURITY_VNC = 2;
 var RESULT_FAILED = 1;
@@ -150,7 +150,7 @@ async function connectVnc({ host, port, password }, { timeoutMs, signal }) {
 		signal.removeEventListener("abort", abort);
 	}
 }
-// src/server/websocket.ts
+// remote-desktop/src/server/websocket.ts
 var WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 var OP_CONTINUATION = 0;
 var OP_TEXT = 1;
@@ -365,7 +365,7 @@ var WebSocketStream = class extends Duplex {
 		}
 	}
 };
-// src/server/session.ts
+// remote-desktop/src/server/session.ts
 var GOING_AWAY = 1001;
 var PROTOCOL_ERROR = 1002;
 var MAX_REASON_BYTES = 123;
@@ -473,7 +473,7 @@ function startSession(ws, target, { connectMs, stallMs, closeMs, onError }) {
 		bufferedBytes: () => ws.bufferedBytes + (vnc ? vnc.readableLength + vnc.writableLength : 0)
 	};
 }
-// src/server/app.ts
+// remote-desktop/src/server/app.ts
 var LISTEN_ADDRESS = "127.0.0.1";
 var DEFAULT_VNC_PORT = "5900";
 var FORBIDDEN_TEXT = "请从 Agentre 里打开远程桌面。\nOpen Remote Desktop from Agentre.\n";
@@ -663,7 +663,7 @@ async function createRemoteDesktop(env, { publicDir, log = (line) => process.std
 		}
 	};
 }
-// src/server/main.ts
+// remote-desktop/src/server/main.ts
 try {
 	const app = await createRemoteDesktop(process.env, { publicDir: fileURLToPath(new URL("./public", import.meta.url)) });
 	const shutdown = () => app.close().then(() => process.exit(0));
