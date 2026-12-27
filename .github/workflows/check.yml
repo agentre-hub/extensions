@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: "*/pnpm-lock.yaml"
       - name: Install plugin dependencies
         run: |
-          for dir in database cards; do
+          for dir in database cards remote-desktop; do
             (cd "$dir" && pnpm install --frozen-lockfile)
           done
       - name: Run unit tests
@@ -32,5 +32,9 @@ jobs:
       - name: Typecheck, test and rebuild the UI plugin
         working-directory: cards
         run: pnpm typecheck && pnpm test && pnpm build
-      - name: Committed UI builds match their sources
-        run: git diff --exit-code
+      - name: Typecheck and rebuild the remote desktop app
+        working-directory: remote-desktop
+        run: pnpm typecheck && pnpm build
+      # 未跟踪的文件也算：少提交一个产物，安装后就跑不起来。
+      - name: Committed builds match their sources
+        run: git add --all && git diff --cached --exit-code

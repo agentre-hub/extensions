@@ -11,7 +11,7 @@ Agentre 内置本仓库为官方来源。如需手动添加（用于开发、镜
 
 ## 开发与测试
 
-本仓库的插件与应用除个别构建产物外均遵循零外部运行时依赖、ESM 与 Node.js 内置测试运行器（`node --test`）：
+安装后由设备上的 Node.js 直接运行，不会安装依赖，也不会构建：有构建步骤的扩展（`database`、`cards`、`remote-desktop`）把第三方代码打进产物，产物随源码一起提交，CI 会重新构建并核对；其余扩展没有第三方依赖。测试用 Node.js 内置的测试运行器（`node --test`），`cards` 的界面另用 Vitest。`remote-desktop` 用 TypeScript 写成，测试需要 Node.js 22.18 或更高版本，构建方法见它的 [README](remote-desktop/README.md#开发)。
 
 ```bash
 # 运行状态面板与校验脚本的单元测试（清除当前宿主可能注入的 agrctl 环境变量）
@@ -43,7 +43,8 @@ node scripts/check.mjs
 ├── browser/              # 官方插件：本机浏览器
 ├── database/             # 官方插件：数据库查询
 ├── cards/                # 官方界面插件：卡片与流程图
-└── status-panel/         # 官方应用：状态面板
+├── status-panel/         # 官方应用：状态面板
+└── remote-desktop/       # 官方应用：远程桌面
 ```
 
 ## 界面插件
@@ -73,3 +74,4 @@ node scripts/check.mjs
 ### 应用（Apps）
 
 - `status-panel`：定时巡检网址可用性、展示 24 小时历史趋势，支持经 `agrctl` 请 agent 协助排查，并对分享访客自动提供只读视图。
+- `remote-desktop`：在对话旁边查看并操作一台 VNC 桌面，支持无密码与 VNC 密码验证；只接受经 Agentre 打开的请求，不能分享。

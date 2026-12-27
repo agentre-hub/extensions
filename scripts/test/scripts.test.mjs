@@ -190,6 +190,42 @@ test('checkRepo: 捕获过期的 catalog.json、非法占位符、超大图标�
   }
 });
 
+test('check：应用的 panel 与 shareable 按清单契约校验', async () => {
+  const dir = await makeTempRepo();
+  const manifest = path.join(dir, 'demo-app', 'app.json');
+  const base = JSON.parse(await fs.readFile(manifest, 'utf8'));
+  const opts = { libTargets: { 'demo-plugin': ['mcp-stdio.mjs'] } };
+  const errorsFor = async (extra) => {
+    await fs.writeFile(manifest, JSON.stringify({ ...base, ...extra }), 'utf8');
+    await fs.writeFile(path.join(dir, 'catalog.json'), formatCatalog(await buildCatalog(dir)), 'utf8');
+    return (await checkRepo(dir, opts)).errors;
+  };
+  try {
+    for (const ok of [
+      {},
+      { panel: null, shareable: null },
+      { panel: {} },
+      { panel: { defaultSlot: 'bottomLeft', follow: false, permissions: ['clipboard-read', 'clipboard-write', 'fullscreen'] }, shareable: false },
+    ]) {
+      assert.deepEqual(await errorsFor(ok), [], JSON.stringify(ok));
+    }
+    for (const [bad, field] of [
+      [{ panel: 'rightTop' }, 'panel'],
+      [{ panel: { defaultSlot: 'left' } }, 'panel.defaultSlot'],
+      [{ panel: { follow: 'yes' } }, 'panel.follow'],
+      [{ panel: { permissions: 'fullscreen' } }, 'panel.permissions'],
+      [{ panel: { permissions: ['camera'] } }, 'panel.permissions'],
+      [{ shareable: 'false' }, 'shareable'],
+    ]) {
+      const errors = await errorsFor(bad);
+      assert.equal(errors.length, 1, JSON.stringify(bad));
+      assert.ok(errors[0].startsWith(`apps/demo-app/app.json.${field}:`), errors[0]);
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('真实仓库：index.json 与 catalog.json 均通过 checkRepo 校验', async () => {
   const res = await checkRepo(REPO_ROOT);
   assert.equal(res.ok, true, res.errors.join('\n'));

@@ -1,0 +1,39 @@
+{
+  "id": "remote-desktop",
+  "name": "远程桌面",
+  "description": "在对话旁边查看并操作一台 VNC 桌面。View and control a VNC desktop next to the conversation.",
+  "icon": "./icon.svg",
+  "version": "0.1.0",
+  "kind": "program",
+  "run": ["node", "dist/server.mjs"],
+  "entry": "/",
+  "panel": {
+    "defaultSlot": "rightTop",
+    "follow": true,
+    "permissions": ["clipboard-read", "clipboard-write", "fullscreen"]
+  },
+  "shareable": false,
+  "config": {
+    "VNC_HOST": {
+      "title": "地址（Host）",
+      "description": "VNC 服务器的主机名或 IP，从运行本应用的设备访问。Host name or IP of the VNC server, as seen from the device running this app.",
+      "type": "string",
+      "required": true,
+      "default": "127.0.0.1"
+    },
+    "VNC_PORT": {
+      "title": "端口（Port）",
+      "description": "通常是 5900 加显示编号，例如 :1 是 5901。Usually 5900 plus the display number, e.g. 5901 for :1.",
+      "type": "number",
+      "required": true,
+      "default": "5900"
+    },
+    "VNC_PASSWORD": {
+      "title": "密码（Password）",
+      "description": "只保存在这台设备上；没有密码就留空。VNC 只用前 8 个字符。Stored only on this device; leave empty if none. VNC uses the first 8 characters.",
+      "type": "string",
+      "secret": true,
+      "required": false
+    }
+  }
+}
