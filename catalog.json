@@ -303,7 +303,7 @@
       "name": "browser",
       "display_name": "本机浏览器",
       "description": "经 Chrome 144+ 自带的远程调试授权查看与操作正在使用的标签页",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "publisher": "Agentre",
       "categories": [
         "dev"

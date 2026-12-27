@@ -197,7 +197,10 @@ export interface KeyChord {
 export function parseKeyChord(chord: unknown): KeyChord {
   const raw = typeof chord === "string" ? chord.trim() : "";
   if (!raw) throw new Error("缺少必填参数 key。");
-  const parts = raw.split("+").map((p) => p.trim()).filter(Boolean);
+  // 加号既是分隔符也是按键：整串就是它，或末尾连着两个时，最后一个是按键。
+  const plusKey = raw === "+" || /\+\s*\+$/.test(raw);
+  const parts = (plusKey ? raw.slice(0, -1) : raw).split("+").map((p) => p.trim()).filter(Boolean);
+  if (plusKey) parts.push("+");
   if (parts.length === 0) throw new Error("无效的按键组合 key。");
 
   let modifiers = 0;
@@ -224,7 +227,8 @@ export function parseKeyChord(chord: unknown): KeyChord {
     return {
       key: main,
       code: isLetter ? `Key${upper}` : isDigit ? `Digit${upper}` : undefined,
-      windowsVirtualKeyCode: upper.charCodeAt(0),
+      // 只有字母和数字的字符码等于虚拟键码；句号的字符码是 Delete，括号的是方向键。
+      windowsVirtualKeyCode: isLetter || isDigit ? upper.charCodeAt(0) : undefined,
       modifiers,
       text: modifiers === 0 || modifiers === 8 ? main : "",
     };

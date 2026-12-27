@@ -214,7 +214,7 @@ test("browser plugin.json、mcp.json、icon.svg 与 README 符合契约", () => 
   assert.equal(manifest.$schema, "https://agentplugins.org/schema/1.0/plugin.json");
   assert.equal(manifest.name, "browser");
   assert.match(manifest.name, KEY_RE);
-  assert.equal(manifest.version, "0.1.0");
+  assert.equal(manifest.version, "0.1.1");
   assert.deepEqual(manifest.author, { name: "Agentre" });
   assert.equal(manifest.license, "Apache-2.0");
 
