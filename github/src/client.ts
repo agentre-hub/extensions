@@ -1,5 +1,8 @@
 // GitHub REST API 客户端与 MCP 工具定义（零依赖，基于内置 fetch）。
 
+import { errorInfo } from "../../lib/errors.ts";
+import type { Tool, ToolArgs } from "../../lib/mcp-stdio.ts";
+
 const DEFAULT_API_BASE = "https://api.github.com";
 const USER_AGENT = "agentre-plugin-github/0.1.0";
 const API_VERSION = "2022-11-28";
@@ -27,20 +30,174 @@ const DESTRUCTIVE_ANNOTATIONS = {
   openWorldHint: true,
 };
 
-function okResult(data) {
+interface ToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
+interface ToolResult {
+  isError?: boolean;
+  content: { type: "text"; text: string }[];
+}
+
+interface GitHubTool extends Tool {
+  annotations: ToolAnnotations;
+  handler(args?: ToolArgs): Promise<ToolResult>;
+}
+
+// 以下为 GitHub REST 回复，只列实际读取的字段。
+
+interface ErrorBody {
+  message?: unknown;
+  errors?: ({ message?: string; resource?: string; field?: string; code?: string } | null)[];
+}
+
+interface User {
+  login?: string;
+}
+
+interface Repo {
+  full_name: string;
+  description?: string | null;
+  html_url: string;
+  language?: string | null;
+  stargazers_count?: number;
+  forks_count?: number;
+  open_issues_count?: number;
+  default_branch?: string;
+  private?: boolean;
+  updated_at?: string | null;
+}
+
+interface CodeHit {
+  name: string;
+  path: string;
+  repository?: { full_name?: string };
+  sha?: string;
+  html_url: string;
+  text_matches?: { fragment?: string }[];
+}
+
+interface SearchPage<T> {
+  total_count?: number;
+  items?: T[];
+}
+
+interface DirEntry {
+  name: string;
+  path: string;
+  type: string;
+  size?: number;
+  sha: string;
+}
+
+interface FileContent extends DirEntry {
+  encoding?: string;
+  content?: string;
+  html_url?: string | null;
+}
+
+interface Issue {
+  number: number;
+  title: string;
+  state: string;
+  user?: User | null;
+  labels?: (string | { name?: string } | null)[];
+  assignees?: (User | null)[] | null;
+  comments?: number;
+  created_at?: string;
+  updated_at?: string;
+  html_url: string;
+  body?: string | null;
+  milestone?: { title?: string } | null;
+  /** 仅当该条目其实是 PR 时存在 */
+  pull_request?: object;
+}
+
+interface IssueComment {
+  id: number;
+  user?: User | null;
+  body?: string;
+  html_url: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+interface Pull {
+  number: number;
+  title: string;
+  state: string;
+  draft?: boolean;
+  user?: User | null;
+  head?: { ref?: string; sha?: string };
+  base?: { ref?: string };
+  created_at?: string;
+  updated_at?: string;
+  html_url: string;
+  merged?: boolean;
+  mergeable_state?: string;
+  body?: string | null;
+  additions?: number;
+  deletions?: number;
+  changed_files?: number;
+  commits?: number;
+}
+
+interface PullFile {
+  filename: string;
+  status: string;
+  additions?: number;
+  deletions?: number;
+  changes?: number;
+  patch?: string;
+}
+
+interface CheckRun {
+  name: string;
+  status: string;
+  conclusion?: string | null;
+  html_url?: string | null;
+  details_url?: string | null;
+}
+
+interface Notification {
+  id: string;
+  unread?: boolean;
+  reason: string;
+  updated_at?: string;
+  repository?: { full_name?: string };
+  subject?: { title?: string; type?: string; url?: string | null };
+}
+
+interface Review {
+  id: number;
+  state: string;
+  body?: string | null;
+  html_url?: string;
+}
+
+interface MergeResult {
+  merged?: boolean;
+  sha?: string;
+  message?: string;
+}
+
+function okResult(data: unknown): ToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
   };
 }
 
-function errResult(text) {
+function errResult(text: string): ToolResult {
   return {
     isError: true,
     content: [{ type: "text", text }],
   };
 }
 
-function redact(text, secret) {
+function redact(text: unknown, secret: string): string {
   let out = String(text ?? "");
   if (secret) {
     out = out.split(secret).join("***");
@@ -48,19 +205,19 @@ function redact(text, secret) {
   return out;
 }
 
-function clampPage(value, fallback = 1) {
+function clampPage(value: unknown, fallback = 1): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 1) return fallback;
   return Math.floor(n);
 }
 
-function clampPerPage(value, fallback = 20, max = 100) {
+function clampPerPage(value: unknown, fallback = 20, max = 100): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 1) return fallback;
   return Math.min(max, Math.floor(n));
 }
 
-function parseNextPage(linkHeader) {
+function parseNextPage(linkHeader: string | null): number | null {
   if (!linkHeader) return null;
   for (const part of linkHeader.split(",")) {
     const match = part.match(/<([^>]+)>\s*;\s*rel="next"/);
@@ -76,7 +233,7 @@ function parseNextPage(linkHeader) {
   return null;
 }
 
-function encodePath(filePath) {
+function encodePath(filePath: string): string {
   return String(filePath || "")
     .replace(/^\/+/, "")
     .split("/")
@@ -84,12 +241,12 @@ function encodePath(filePath) {
     .join("/");
 }
 
-function truncateText(text, maxChars) {
+function truncateText(text: string, maxChars: number): string {
   if (typeof text !== "string" || text.length <= maxChars) return text;
   return `${text.slice(0, maxChars)}\n...（已截断，原文共 ${text.length} 字符）`;
 }
 
-function requireRepo(args) {
+function requireRepo(args: ToolArgs): { owner: string; repo: string } {
   const owner = typeof args?.owner === "string" ? args.owner.trim() : "";
   const repo = typeof args?.repo === "string" ? args.repo.trim() : "";
   if (!owner || !repo) {
@@ -98,7 +255,7 @@ function requireRepo(args) {
   return { owner: encodeURIComponent(owner), repo: encodeURIComponent(repo) };
 }
 
-function requireNumber(value, name) {
+function requireNumber(value: unknown, name: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) {
     throw new Error(`参数 ${name} 必须是正整数。`);
@@ -106,7 +263,7 @@ function requireNumber(value, name) {
   return n;
 }
 
-function requireString(value, name) {
+function requireString(value: unknown, name: string): string {
   const s = typeof value === "string" ? value.trim() : "";
   if (!s) {
     throw new Error(`缺少必填参数 ${name}。`);
@@ -114,7 +271,7 @@ function requireString(value, name) {
   return s;
 }
 
-function formatResetTime(resetHeader, retryAfterHeader) {
+function formatResetTime(resetHeader: string | null, retryAfterHeader: string | null): string {
   if (retryAfterHeader) {
     const sec = Number(retryAfterHeader);
     if (Number.isFinite(sec) && sec > 0) {
@@ -132,7 +289,7 @@ function formatResetTime(resetHeader, retryAfterHeader) {
   return "请稍后重试";
 }
 
-function explainHttpError(status, headers, body, secret) {
+function explainHttpError(status: number, headers: Headers, body: ErrorBody | null, secret: string): string {
   const rawMsg = typeof body?.message === "string" ? redact(body.message, secret) : "";
   const remaining = headers.get("x-ratelimit-remaining");
   const reset = headers.get("x-ratelimit-reset");
@@ -165,7 +322,7 @@ function explainHttpError(status, headers, body, secret) {
   return `GitHub API 请求失败（HTTP ${status}）：${rawMsg || "上游服务返回错误"}。请稍后重试。`;
 }
 
-function compactRepo(r) {
+function compactRepo(r: Repo) {
   return {
     full_name: r.full_name,
     description: r.description ?? "",
@@ -180,7 +337,7 @@ function compactRepo(r) {
   };
 }
 
-function compactIssue(i) {
+function compactIssue(i: Issue) {
   return {
     number: i.number,
     title: i.title,
@@ -195,7 +352,7 @@ function compactIssue(i) {
   };
 }
 
-function compactPull(p) {
+function compactPull(p: Pull) {
   return {
     number: p.number,
     title: p.title,
@@ -210,14 +367,10 @@ function compactPull(p) {
   };
 }
 
-/**
- * 构建 GitHub 插件的全部 MCP 工具定义。
- * @param {object} [options]
- * @param {string} [options.token]
- * @param {string} [options.apiBase]
- * @param {typeof fetch} [options.fetchImpl]
- */
-export function createGitHubTools(options = {}) {
+/** 构建 GitHub 插件的全部 MCP 工具定义。 */
+export function createGitHubTools(
+  options: { token?: string; apiBase?: string; fetchImpl?: typeof fetch } = {},
+): GitHubTool[] {
   const token = typeof options.token === "string" ? options.token.trim() : "";
   const apiBase = (typeof options.apiBase === "string" && options.apiBase.trim()
     ? options.apiBase.trim()
@@ -225,7 +378,12 @@ export function createGitHubTools(options = {}) {
   ).replace(/\/+$/, "");
   const fetchImpl = options.fetchImpl || globalThis.fetch;
 
-  async function apiRequest(method, apiPath, { query, body, accept } = {}) {
+  /** T 是预期的回复形状；空回复时 data 为 null。 */
+  async function apiRequest<T>(
+    method: string,
+    apiPath: string,
+    { query, body, accept }: { query?: Record<string, unknown>; body?: object; accept?: string } = {},
+  ): Promise<{ data: T; nextPage: number | null }> {
     if (!token) {
       throw new Error("尚未配置 GitHub 个人访问令牌（TOKEN）。请在 Agentre 插件设置中填写 TOKEN 后重试。");
     }
@@ -237,28 +395,28 @@ export function createGitHubTools(options = {}) {
         }
       }
     }
-    const headers = {
+    const headers: Record<string, string> = {
       Accept: accept || "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
       "User-Agent": USER_AGENT,
       "X-GitHub-Api-Version": API_VERSION,
     };
-    const init = { method, headers };
+    const init: RequestInit = { method, headers };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json; charset=utf-8";
       init.body = JSON.stringify(body);
     }
 
-    let res;
+    let res: Response;
     try {
       res = await fetchImpl(url, init);
     } catch (err) {
-      const msg = redact(err?.message || "网络连接失败", token);
+      const msg = redact(errorInfo(err).message || "网络连接失败", token);
       throw new Error(`无法连接 GitHub API（${apiBase}）：${msg}。请检查网络或 API_BASE 配置。`);
     }
 
     const text = await res.text();
-    let json = null;
+    let json: unknown = null;
     if (text) {
       try {
         json = JSON.parse(text);
@@ -268,20 +426,20 @@ export function createGitHubTools(options = {}) {
     }
 
     if (!res.ok) {
-      throw new Error(explainHttpError(res.status, res.headers, json, token));
+      throw new Error(explainHttpError(res.status, res.headers, json as ErrorBody | null, token));
     }
     return {
-      data: json,
+      data: json as T,
       nextPage: parseNextPage(res.headers.get("link")),
     };
   }
 
-  function wrap(fn) {
+  function wrap(fn: (args: ToolArgs) => Promise<object>): GitHubTool["handler"] {
     return async (args) => {
       try {
         return okResult(await fn(args || {}));
       } catch (err) {
-        return errResult(redact(err?.message || "调用 GitHub API 失败，请稍后重试。", token));
+        return errResult(redact(errorInfo(err).message || "调用 GitHub API 失败，请稍后重试。", token));
       }
     };
   }
@@ -307,7 +465,7 @@ export function createGitHubTools(options = {}) {
         const q = requireString(args.query, "query");
         const page = clampPage(args.page);
         const perPage = clampPerPage(args.per_page);
-        const { data, nextPage } = await apiRequest("GET", "/search/repositories", {
+        const { data, nextPage } = await apiRequest<SearchPage<Repo> | null>("GET", "/search/repositories", {
           query: { q, sort: args.sort, order: args.order, page, per_page: perPage },
         });
         return {
@@ -339,7 +497,7 @@ export function createGitHubTools(options = {}) {
         const { owner, repo } = requireRepo(args);
         const rawPath = typeof args.path === "string" ? args.path.trim() : "";
         const encoded = rawPath ? `/${encodePath(rawPath)}` : "";
-        const { data } = await apiRequest("GET", `/repos/${owner}/${repo}/contents${encoded}`, {
+        const { data } = await apiRequest<DirEntry[] | FileContent | null>("GET", `/repos/${owner}/${repo}/contents${encoded}`, {
           query: { ref: args.ref },
         });
         if (Array.isArray(data)) {
@@ -390,7 +548,7 @@ export function createGitHubTools(options = {}) {
         const q = requireString(args.query, "query");
         const page = clampPage(args.page);
         const perPage = clampPerPage(args.per_page);
-        const { data, nextPage } = await apiRequest("GET", "/search/code", {
+        const { data, nextPage } = await apiRequest<SearchPage<CodeHit> | null>("GET", "/search/code", {
           accept: "application/vnd.github.text-match+json",
           query: { q, page, per_page: perPage },
         });
@@ -439,7 +597,7 @@ export function createGitHubTools(options = {}) {
         const { owner, repo } = requireRepo(args);
         const page = clampPage(args.page);
         const perPage = clampPerPage(args.per_page);
-        const { data, nextPage } = await apiRequest("GET", `/repos/${owner}/${repo}/issues`, {
+        const { data, nextPage } = await apiRequest<Issue[] | null>("GET", `/repos/${owner}/${repo}/issues`, {
           query: {
             state: args.state || "open",
             labels: args.labels,
@@ -483,8 +641,8 @@ export function createGitHubTools(options = {}) {
         const commentsPage = clampPage(args.comments_page);
         const commentsPerPage = clampPerPage(args.comments_per_page, 30);
         const [issueRes, commentsRes] = await Promise.all([
-          apiRequest("GET", `/repos/${owner}/${repo}/issues/${issueNumber}`),
-          apiRequest("GET", `/repos/${owner}/${repo}/issues/${issueNumber}/comments`, {
+          apiRequest<Issue>("GET", `/repos/${owner}/${repo}/issues/${issueNumber}`),
+          apiRequest<IssueComment[] | null>("GET", `/repos/${owner}/${repo}/issues/${issueNumber}/comments`, {
             query: { page: commentsPage, per_page: commentsPerPage },
           }),
         ]);
@@ -530,7 +688,7 @@ export function createGitHubTools(options = {}) {
         const { owner, repo } = requireRepo(args);
         const page = clampPage(args.page);
         const perPage = clampPerPage(args.per_page);
-        const { data, nextPage } = await apiRequest("GET", `/repos/${owner}/${repo}/pulls`, {
+        const { data, nextPage } = await apiRequest<Pull[] | null>("GET", `/repos/${owner}/${repo}/pulls`, {
           query: {
             state: args.state || "open",
             head: args.head,
@@ -573,17 +731,17 @@ export function createGitHubTools(options = {}) {
         const filesPerPage = clampPerPage(args.files_per_page, 30);
 
         const [prRes, filesRes] = await Promise.all([
-          apiRequest("GET", `/repos/${owner}/${repo}/pulls/${pullNumber}`),
-          apiRequest("GET", `/repos/${owner}/${repo}/pulls/${pullNumber}/files`, {
+          apiRequest<Pull>("GET", `/repos/${owner}/${repo}/pulls/${pullNumber}`),
+          apiRequest<PullFile[] | null>("GET", `/repos/${owner}/${repo}/pulls/${pullNumber}/files`, {
             query: { page: filesPage, per_page: filesPerPage },
           }),
         ]);
         const p = prRes.data;
-        let checks = [];
-        let checksNote;
+        let checks: object[] = [];
+        let checksNote: string | undefined;
         if (p?.head?.sha) {
           try {
-            const checksRes = await apiRequest(
+            const checksRes = await apiRequest<{ check_runs?: CheckRun[] } | null>(
               "GET",
               `/repos/${owner}/${repo}/commits/${encodeURIComponent(p.head.sha)}/check-runs`,
               { query: { per_page: 50 } }
@@ -598,7 +756,7 @@ export function createGitHubTools(options = {}) {
               : [];
           } catch (err) {
             // 令牌无 checks:read 权限时保留 PR 主体与改动文件，仅附带说明
-            checksNote = redact(err?.message || "无法获取检查状态", token);
+            checksNote = redact(errorInfo(err).message || "无法获取检查状态", token);
           }
         }
         return {
@@ -645,7 +803,7 @@ export function createGitHubTools(options = {}) {
       handler: wrap(async (args) => {
         const page = clampPage(args.page);
         const perPage = clampPerPage(args.per_page, 20, 50);
-        const { data, nextPage } = await apiRequest("GET", "/notifications", {
+        const { data, nextPage } = await apiRequest<Notification[] | null>("GET", "/notifications", {
           query: {
             all: args.all ? "true" : undefined,
             participating: args.participating ? "true" : undefined,
@@ -696,11 +854,11 @@ export function createGitHubTools(options = {}) {
       handler: wrap(async (args) => {
         const { owner, repo } = requireRepo(args);
         const title = requireString(args.title, "title");
-        const payload = { title };
+        const payload: { title: string; body?: string; labels?: unknown[]; assignees?: unknown[] } = { title };
         if (args.body !== undefined) payload.body = String(args.body);
         if (Array.isArray(args.labels)) payload.labels = args.labels;
         if (Array.isArray(args.assignees)) payload.assignees = args.assignees;
-        const { data } = await apiRequest("POST", `/repos/${owner}/${repo}/issues`, { body: payload });
+        const { data } = await apiRequest<Issue>("POST", `/repos/${owner}/${repo}/issues`, { body: payload });
         return compactIssue(data);
       }),
     },
@@ -723,7 +881,7 @@ export function createGitHubTools(options = {}) {
         const { owner, repo } = requireRepo(args);
         const issueNumber = requireNumber(args.issue_number, "issue_number");
         const body = requireString(args.body, "body");
-        const { data } = await apiRequest("POST", `/repos/${owner}/${repo}/issues/${issueNumber}/comments`, {
+        const { data } = await apiRequest<IssueComment>("POST", `/repos/${owner}/${repo}/issues/${issueNumber}/comments`, {
           body: { body },
         });
         return {
@@ -757,7 +915,14 @@ export function createGitHubTools(options = {}) {
       handler: wrap(async (args) => {
         const { owner, repo } = requireRepo(args);
         const issueNumber = requireNumber(args.issue_number, "issue_number");
-        const payload = {};
+        const payload: {
+          title?: string;
+          body?: string;
+          state?: unknown;
+          state_reason?: unknown;
+          labels?: unknown[];
+          assignees?: unknown[];
+        } = {};
         if (args.title !== undefined) payload.title = String(args.title);
         if (args.body !== undefined) payload.body = String(args.body);
         if (args.state !== undefined) payload.state = args.state;
@@ -767,7 +932,7 @@ export function createGitHubTools(options = {}) {
         if (Object.keys(payload).length === 0) {
           throw new Error("请至少提供一个需要更新的字段（title、body、state、labels 或 assignees）。");
         }
-        const { data } = await apiRequest("PATCH", `/repos/${owner}/${repo}/issues/${issueNumber}`, {
+        const { data } = await apiRequest<Issue>("PATCH", `/repos/${owner}/${repo}/issues/${issueNumber}`, {
           body: payload,
         });
         return compactIssue(data);
@@ -796,10 +961,10 @@ export function createGitHubTools(options = {}) {
         const title = requireString(args.title, "title");
         const head = requireString(args.head, "head");
         const base = requireString(args.base, "base");
-        const payload = { title, head, base };
+        const payload: { title: string; head: string; base: string; body?: string; draft?: boolean } = { title, head, base };
         if (args.body !== undefined) payload.body = String(args.body);
         if (args.draft !== undefined) payload.draft = Boolean(args.draft);
-        const { data } = await apiRequest("POST", `/repos/${owner}/${repo}/pulls`, { body: payload });
+        const { data } = await apiRequest<Pull>("POST", `/repos/${owner}/${repo}/pulls`, { body: payload });
         return compactPull(data);
       }),
     },
@@ -827,10 +992,10 @@ export function createGitHubTools(options = {}) {
         if (!["APPROVE", "REQUEST_CHANGES", "COMMENT"].includes(event)) {
           throw new Error("参数 event 必须为 APPROVE、REQUEST_CHANGES 或 COMMENT。");
         }
-        const payload = { event };
+        const payload: { event: string; body?: string; commit_id?: string } = { event };
         if (args.body !== undefined) payload.body = String(args.body);
         if (args.commit_id) payload.commit_id = String(args.commit_id);
-        const { data } = await apiRequest("POST", `/repos/${owner}/${repo}/pulls/${pullNumber}/reviews`, {
+        const { data } = await apiRequest<Review>("POST", `/repos/${owner}/${repo}/pulls/${pullNumber}/reviews`, {
           body: payload,
         });
         return {
@@ -862,12 +1027,12 @@ export function createGitHubTools(options = {}) {
       handler: wrap(async (args) => {
         const { owner, repo } = requireRepo(args);
         const pullNumber = requireNumber(args.pull_number, "pull_number");
-        const payload = {};
+        const payload: { merge_method?: unknown; commit_title?: string; commit_message?: string; sha?: string } = {};
         if (args.merge_method) payload.merge_method = args.merge_method;
         if (args.commit_title !== undefined) payload.commit_title = String(args.commit_title);
         if (args.commit_message !== undefined) payload.commit_message = String(args.commit_message);
         if (args.sha) payload.sha = String(args.sha);
-        const { data } = await apiRequest("PUT", `/repos/${owner}/${repo}/pulls/${pullNumber}/merge`, {
+        const { data } = await apiRequest<MergeResult>("PUT", `/repos/${owner}/${repo}/pulls/${pullNumber}/merge`, {
           body: payload,
         });
         return {

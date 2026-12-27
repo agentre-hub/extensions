@@ -1,5 +1,5 @@
-import { serve } from "./lib/mcp-stdio.mjs";
-import { createGitHubTools } from "./client.mjs";
+import { serve } from "../../lib/mcp-stdio.ts";
+import { createGitHubTools } from "./client.ts";
 
 serve({
   name: "github",

@@ -3,20 +3,45 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import type { IncomingHttpHeaders } from "node:http";
 
-const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import { listenLocal, startMcp } from "../../lib/test/support.ts";
+import { createGitHubTools } from "../src/client.ts";
+
+const PLUGIN_DIR = path.resolve(import.meta.dirname, "..");
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
-async function startFakeGitHub(handler) {
-  const requests = [];
+/** 假 GitHub 收到的一次请求；body 只列各测试读取的字段。 */
+interface Received {
+  method?: string;
+  pathname: string;
+  searchParams: Record<string, string>;
+  headers: IncomingHttpHeaders;
+  body: {
+    title?: string;
+    body?: string;
+    state?: string;
+    labels?: string[];
+    assignees?: string[];
+    draft?: boolean;
+    merge_method?: string;
+  };
+}
+
+interface FakeReply {
+  status?: number;
+  headers?: Record<string, string>;
+  body?: object | string;
+}
+
+async function startFakeGitHub(handler: (req: Received) => FakeReply) {
+  const requests: Received[] = [];
   const server = http.createServer(async (req, res) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
     const rawBody = Buffer.concat(chunks).toString("utf8");
-    const url = new URL(req.url, "http://127.0.0.1");
-    const entry = {
+    const url = new URL(req.url ?? "", "http://127.0.0.1");
+    const entry: Received = {
       method: req.method,
       pathname: url.pathname,
       searchParams: Object.fromEntries(url.searchParams.entries()),
@@ -24,90 +49,54 @@ async function startFakeGitHub(handler) {
       body: rawBody ? JSON.parse(rawBody) : null,
     };
     requests.push(entry);
-    const out = await handler(entry);
+    const out = handler(entry);
     res.writeHead(out.status ?? 200, {
       "content-type": "application/json; charset=utf-8",
       ...(out.headers ?? {}),
     });
     res.end(typeof out.body === "string" ? out.body : JSON.stringify(out.body ?? {}));
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
   return {
-    baseUrl: `http://127.0.0.1:${port}`,
+    baseUrl: await listenLocal(server),
     requests,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
 
-function createMcpClient(env) {
-  const proc = spawn(process.execPath, [path.join(PLUGIN_DIR, "server.mjs")], {
-    env: { PATH: process.env.PATH, ...env },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  let stdoutBuf = "";
-  let stderrBuf = "";
-  const pending = new Map();
-  proc.stdout.setEncoding("utf8");
-  proc.stderr.setEncoding("utf8");
-  proc.stderr.on("data", (chunk) => {
-    stderrBuf += chunk;
-  });
-  proc.stdout.on("data", (chunk) => {
-    stdoutBuf += chunk;
-    let idx;
-    while ((idx = stdoutBuf.indexOf("\n")) !== -1) {
-      const line = stdoutBuf.slice(0, idx).trim();
-      stdoutBuf = stdoutBuf.slice(idx + 1);
-      if (!line) continue;
-      const msg = JSON.parse(line);
-      if (msg.id !== undefined && pending.has(msg.id)) {
-        const { resolve } = pending.get(msg.id);
-        pending.delete(msg.id);
-        resolve(msg);
-      }
-    }
-  });
-  let nextId = 1;
-  return {
-    request(method, params) {
-      const id = nextId++;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error(`MCP 请求超时: ${method}\nstderr: ${stderrBuf}`));
-        }, 5000);
-        pending.set(id, {
-          resolve: (msg) => {
-            clearTimeout(timer);
-            resolve(msg);
-          },
-        });
-        proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-      });
-    },
-    notify(method, params) {
-      proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
-    },
-    getStderr: () => stderrBuf,
-    async close() {
-      proc.stdin.end();
-      await new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          proc.kill("SIGKILL");
-          resolve();
-        }, 2000);
-        proc.once("exit", () => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
-    },
+/** 按名称直接调用工具。 */
+function toolCaller(options: { token: string; apiBase: string }) {
+  const tools = new Map(createGitHubTools(options).map((t) => [t.name, t.handler]));
+  const call = (name: string, args: object) => {
+    const handler = tools.get(name);
+    assert.ok(handler, `缺少工具 ${name}`);
+    return handler({ ...args });
   };
+  const callJson = async <T>(name: string, args: object) => JSON.parse((await call(name, args)).content[0].text) as T;
+  return { call, callJson };
 }
 
 test("github plugin.json、mcp.json、icon.svg 与 README 符合契约", () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8")) as {
+    $schema: string;
+    name: string;
+    version: string;
+    author: object;
+    license: string;
+    extensions: {
+      "com.agentrehub": {
+        displayName: string;
+        icon: string;
+        publisher: string;
+        placement: string;
+        permissions: string[];
+        domains: string[];
+        config: {
+          TOKEN: { secret: boolean; required: boolean };
+          API_BASE: { secret: boolean; default: string };
+        };
+      };
+    };
+  };
   assert.equal(manifest.$schema, "https://agentplugins.org/schema/1.0/plugin.json");
   assert.equal(manifest.name, "github");
   assert.match(manifest.name, KEY_RE);
@@ -115,7 +104,7 @@ test("github plugin.json、mcp.json、icon.svg 与 README 符合契约", () => {
   assert.deepEqual(manifest.author, { name: "Agentre" });
   assert.equal(manifest.license, "Apache-2.0");
 
-  const ext = manifest.extensions?.["com.agentrehub"];
+  const ext = manifest.extensions["com.agentrehub"];
   assert.equal(ext.displayName, "GitHub");
   assert.equal(ext.icon, "./icon.svg");
   assert.equal(ext.publisher, "Agentre");
@@ -127,12 +116,15 @@ test("github plugin.json、mcp.json、icon.svg 与 README 符合契约", () => {
   assert.equal(ext.config.API_BASE.secret, false);
   assert.equal(ext.config.API_BASE.default, "https://api.github.com");
 
-  const mcp = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "mcp.json"), "utf8"));
+  const mcp = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "mcp.json"), "utf8")) as {
+    $schema: string;
+    mcpServers: { github: object };
+  };
   assert.equal(mcp.$schema, "https://agentplugins.org/schema/1.0/mcp.json");
   assert.deepEqual(mcp.mcpServers.github, {
     type: "stdio",
     command: "node",
-    args: ["${PLUGIN_ROOT}/server.mjs"],
+    args: ["${PLUGIN_ROOT}/dist/server.mjs"],
   });
 
   const svg = fs.readFileSync(path.join(PLUGIN_DIR, "icon.svg"), "utf8");
@@ -144,7 +136,6 @@ test("github plugin.json、mcp.json、icon.svg 与 README 符合契约", () => {
 });
 
 test("github 工具注解区分只读与写操作，覆盖全部 14 个工具", async () => {
-  const { createGitHubTools } = await import("../client.mjs");
   const tools = createGitHubTools({ token: "ghp_test", apiBase: "http://127.0.0.1:1" });
   const byName = new Map(tools.map((t) => [t.name, t]));
 
@@ -382,48 +373,50 @@ test("github 只读工具返回精简结果、支持分页并正确解码文件�
   });
 
   try {
-    const { createGitHubTools } = await import("../client.mjs");
-    const tools = new Map(
-      createGitHubTools({ token: "ghp_secret_123", apiBase: fake.baseUrl }).map((t) => [t.name, t.handler])
-    );
+      const { call, callJson } = toolCaller({ token: "ghp_secret_123", apiBase: fake.baseUrl });
 
-    const searchRes = await tools.get("search_repositories")({ query: "agentre", page: 1, per_page: 10 });
+    const searchRes = await call("search_repositories", { query: "agentre", page: 1, per_page: 10 });
     assert.equal(searchRes.isError, undefined);
-    const searchData = JSON.parse(searchRes.content[0].text);
+    const searchData = JSON.parse(searchRes.content[0].text) as {
+      total_count: number;
+      has_next: boolean;
+      next_page: number;
+      items: { full_name: string; owner?: object }[];
+    };
     assert.equal(searchData.total_count, 42);
     assert.equal(searchData.has_next, true);
     assert.equal(searchData.next_page, 2);
     assert.equal(searchData.items[0].full_name, "agentre-hub/agentre");
     assert.equal(searchData.items[0].owner, undefined);
 
-    const fileRes = JSON.parse((await tools.get("get_file")({ owner: "agentre-hub", repo: "agentre", path: "README.md" })).content[0].text);
+    const fileRes = await callJson<{ content: string }>("get_file", { owner: "agentre-hub", repo: "agentre", path: "README.md" });
     assert.equal(fileRes.content, "你好 Agentre\n");
 
-    const dirRes = JSON.parse((await tools.get("get_file")({ owner: "agentre-hub", repo: "agentre", path: "docs" })).content[0].text);
+    const dirRes = await callJson<{ type: string; entries: object[] }>("get_file", { owner: "agentre-hub", repo: "agentre", path: "docs" });
     assert.equal(dirRes.type, "dir");
     assert.equal(dirRes.entries.length, 2);
 
-    const codeRes = JSON.parse((await tools.get("search_code")({ query: "serve" })).content[0].text);
+    const codeRes = await callJson<{ items: { repository: string }[] }>("search_code", { query: "serve" });
     assert.equal(codeRes.items[0].repository, "agentre-hub/agentre-plugins");
 
-    const issuesRes = JSON.parse((await tools.get("list_issues")({ owner: "agentre-hub", repo: "agentre" })).content[0].text);
+    const issuesRes = await callJson<{ items: { number: number }[] }>("list_issues", { owner: "agentre-hub", repo: "agentre" });
     assert.equal(issuesRes.items.length, 1);
     assert.equal(issuesRes.items[0].number, 10);
 
-    const issueRes = JSON.parse((await tools.get("get_issue")({ owner: "agentre-hub", repo: "agentre", issue_number: 10 })).content[0].text);
+    const issueRes = await callJson<{ comments: { body: string }[] }>("get_issue", { owner: "agentre-hub", repo: "agentre", issue_number: 10 });
     assert.equal(issueRes.comments.length, 1);
     assert.equal(issueRes.comments[0].body, "正在实现中");
 
-    const prsRes = JSON.parse((await tools.get("list_pull_requests")({ owner: "agentre-hub", repo: "agentre" })).content[0].text);
+    const prsRes = await callJson<{ items: { head: string }[] }>("list_pull_requests", { owner: "agentre-hub", repo: "agentre" });
     assert.equal(prsRes.items[0].head, "feat/plugins");
 
-    const prRes = JSON.parse((await tools.get("get_pull_request")({ owner: "agentre-hub", repo: "agentre", pull_number: 11 })).content[0].text);
+    const prRes = await callJson<{ files: { filename: string }[]; checks: { conclusion: string }[] }>("get_pull_request", { owner: "agentre-hub", repo: "agentre", pull_number: 11 });
     assert.equal(prRes.files.length, 1);
     assert.equal(prRes.files[0].filename, "github/server.mjs");
     assert.equal(prRes.checks.length, 1);
     assert.equal(prRes.checks[0].conclusion, "success");
 
-    const notifRes = JSON.parse((await tools.get("list_notifications")({})).content[0].text);
+    const notifRes = await callJson<{ items: { repository: string }[] }>("list_notifications", {});
     assert.equal(notifRes.items[0].repository, "agentre-hub/agentre");
   } finally {
     await fake.close();
@@ -463,32 +456,29 @@ test("github 写操作正确发送方法、载荷并返回精简结果", async (
   });
 
   try {
-    const { createGitHubTools } = await import("../client.mjs");
-    const tools = new Map(
-      createGitHubTools({ token: "ghp_write_secret", apiBase: fake.baseUrl }).map((t) => [t.name, t.handler])
-    );
+      const { callJson } = toolCaller({ token: "ghp_write_secret", apiBase: fake.baseUrl });
 
-    const created = JSON.parse((await tools.get("create_issue")({ owner: "o", repo: "r", title: "新问题", body: "详情", labels: ["bug"] })).content[0].text);
+    const created = await callJson<{ number: number }>("create_issue", { owner: "o", repo: "r", title: "新问题", body: "详情", labels: ["bug"] });
     assert.equal(created.number, 20);
 
-    const commented = JSON.parse((await tools.get("comment_issue")({ owner: "o", repo: "r", issue_number: 20, body: "收到" })).content[0].text);
+    const commented = await callJson<{ id: number }>("comment_issue", { owner: "o", repo: "r", issue_number: 20, body: "收到" });
     assert.equal(commented.id, 501);
 
-    const updated = JSON.parse((await tools.get("update_issue")({ owner: "o", repo: "r", issue_number: 20, state: "closed", labels: ["fixed"], assignees: ["alice"] })).content[0].text);
+    const updated = await callJson<{ state: string; labels: string[]; assignees: string[] }>("update_issue", { owner: "o", repo: "r", issue_number: 20, state: "closed", labels: ["fixed"], assignees: ["alice"] });
     assert.equal(updated.state, "closed");
     assert.deepEqual(updated.labels, ["fixed"]);
     assert.deepEqual(updated.assignees, ["alice"]);
 
-    const pr = JSON.parse((await tools.get("create_pull_request")({ owner: "o", repo: "r", title: "修复", head: "fix", base: "main", draft: true })).content[0].text);
+    const pr = await callJson<{ number: number; draft: boolean }>("create_pull_request", { owner: "o", repo: "r", title: "修复", head: "fix", base: "main", draft: true });
     assert.equal(pr.number, 21);
     assert.equal(pr.draft, true);
 
-    const rev = JSON.parse((await tools.get("review_pull_request")({ owner: "o", repo: "r", pull_number: 21, event: "APPROVE", body: "LGTM" })).content[0].text);
+    const rev = await callJson<{ state: string }>("review_pull_request", { owner: "o", repo: "r", pull_number: 21, event: "APPROVE", body: "LGTM" });
     assert.equal(rev.state, "APPROVED");
 
-    const merged = JSON.parse((await tools.get("merge_pull_request")({ owner: "o", repo: "r", pull_number: 21, merge_method: "squash" })).content[0].text);
+    const merged = await callJson<{ merged: boolean }>("merge_pull_request", { owner: "o", repo: "r", pull_number: 21, merge_method: "squash" });
     assert.equal(merged.merged, true);
-    assert.equal(fake.requests.at(-1).body.merge_method, "squash");
+    assert.equal(fake.requests.at(-1)?.body.merge_method, "squash");
   } finally {
     await fake.close();
   }
@@ -517,28 +507,27 @@ test("github 错误处理：缺少令牌、401、403 权限不足、403 限流�
   });
 
   try {
-    const { createGitHubTools } = await import("../client.mjs");
-    const noTokenTools = new Map(createGitHubTools({ token: "", apiBase: fake.baseUrl }).map((t) => [t.name, t.handler]));
-    const missingRes = await noTokenTools.get("list_issues")({ owner: "o", repo: "r" });
+      const noToken = toolCaller({ token: "", apiBase: fake.baseUrl });
+    const missingRes = await noToken.call("list_issues", { owner: "o", repo: "r" });
     assert.equal(missingRes.isError, true);
     assert.match(missingRes.content[0].text, /TOKEN|令牌/);
 
-    const tools = new Map(createGitHubTools({ token: secretToken, apiBase: fake.baseUrl }).map((t) => [t.name, t.handler]));
+    const { call } = toolCaller({ token: secretToken, apiBase: fake.baseUrl });
 
-    const r401 = await tools.get("list_issues")({ owner: "err", repo: "unauth" });
+    const r401 = await call("list_issues", { owner: "err", repo: "unauth" });
     assert.equal(r401.isError, true);
     assert.match(r401.content[0].text, /401|令牌无效|已过期/);
     assert.equal(r401.content[0].text.includes(secretToken), false, "错误消息不得包含令牌");
 
-    const rLimit = await tools.get("list_issues")({ owner: "err", repo: "ratelimit" });
+    const rLimit = await call("list_issues", { owner: "err", repo: "ratelimit" });
     assert.equal(rLimit.isError, true);
     assert.match(rLimit.content[0].text, /频率限制|限流|稍后/);
 
-    const r403 = await tools.get("list_issues")({ owner: "err", repo: "forbidden" });
+    const r403 = await call("list_issues", { owner: "err", repo: "forbidden" });
     assert.equal(r403.isError, true);
     assert.match(r403.content[0].text, /403|权限不足/);
 
-    const r404 = await tools.get("list_issues")({ owner: "err", repo: "missing" });
+    const r404 = await call("list_issues", { owner: "err", repo: "missing" });
     assert.equal(r404.isError, true);
     assert.match(r404.content[0].text, /404|不存在|无权/);
   } finally {
@@ -558,33 +547,26 @@ test("github MCP stdio 端到端握手、列工具、调用工具且不向 stder
     };
   });
 
-  const client = createMcpClient({ TOKEN: secretToken, API_BASE: fake.baseUrl });
+  const client = startMcp(path.join(PLUGIN_DIR, "dist/server.mjs"), { TOKEN: secretToken, API_BASE: fake.baseUrl });
   try {
-    const init = await client.request("initialize", {
-      protocolVersion: "2025-11-25",
-      capabilities: {},
-      clientInfo: { name: "test", version: "0.1.0" },
-    });
+    const init = await client.initialize();
     assert.equal(init.result.protocolVersion, "2025-11-25");
     assert.equal(init.result.serverInfo.name, "github");
-    client.notify("notifications/initialized", {});
+    client.child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }) + "\n");
 
     const pong = await client.request("ping", {});
     assert.deepEqual(pong.result, {});
 
-    const list = await client.request("tools/list", {});
+    const list = await client.listTools();
     assert.equal(list.result.tools.length, 14);
 
-    const call = await client.request("tools/call", {
-      name: "search_repositories",
-      arguments: { query: "agentre" },
-    });
+    const call = await client.callTool("search_repositories", { query: "agentre" });
     assert.equal(call.result.isError, undefined);
-    const parsed = JSON.parse(call.result.content[0].text);
+    const parsed = JSON.parse(call.result.content[0].text) as { items: { full_name: string }[] };
     assert.equal(parsed.items[0].full_name, "agentre-hub/agentre");
-    assert.equal(client.getStderr().includes(secretToken), false);
+    assert.equal(client.stderr.includes(secretToken), false);
   } finally {
-    await client.close();
+    await client.stop();
     await fake.close();
   }
 });
