@@ -1,6 +1,6 @@
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 
-This bundle (public/main.js) incorporates the following third-party software:
+This bundle (dist/public/main.js) incorporates the following third-party software:
 
 ========================================================================
 @novnc/novnc@1.7.0

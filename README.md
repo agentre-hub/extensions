@@ -11,7 +11,7 @@ Agentre 内置本仓库为官方来源。如需手动添加（用于开发、镜
 
 ## 开发与测试
 
-本仓库的插件与应用除个别构建产物外均遵循零外部运行时依赖、ESM 与 Node.js 内置测试运行器（`node --test`）：
+安装后由设备上的 Node.js 直接运行，不会安装依赖，也不会构建：有构建步骤的扩展（`database`、`cards`、`remote-desktop`）把第三方代码打进产物，产物随源码一起提交，CI 会重新构建并核对；其余扩展没有第三方依赖。测试用 Node.js 内置的测试运行器（`node --test`），`cards` 的界面另用 Vitest。`remote-desktop` 用 TypeScript 写成，测试需要 Node.js 22.18 或更高版本，构建方法见它的 [README](remote-desktop/README.md#开发)。
 
 ```bash
 # 运行状态面板与校验脚本的单元测试（清除当前宿主可能注入的 agrctl 环境变量）

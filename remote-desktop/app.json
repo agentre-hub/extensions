@@ -5,7 +5,7 @@
   "icon": "./icon.svg",
   "version": "0.1.0",
   "kind": "program",
-  "run": ["node", "server.mjs"],
+  "run": ["node", "dist/server.mjs"],
   "entry": "/",
   "panel": {
     "defaultSlot": "rightTop",

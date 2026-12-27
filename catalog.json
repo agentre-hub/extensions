@@ -500,7 +500,7 @@
       "app_kind": "program",
       "run": [
         "node",
-        "server.mjs"
+        "dist/server.mjs"
       ],
       "entry": "/",
       "config": [
