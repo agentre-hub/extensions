@@ -1,5 +1,7 @@
 // 定时探测：对每个监控目标执行 HTTP(S) 检查并写入历史记录。
 
+import type { CheckRecord } from './store.ts';
+
 const TIMEOUT_CODES = new Set([
   'UND_ERR_CONNECT_TIMEOUT',
   'UND_ERR_HEADERS_TIMEOUT',
@@ -19,10 +21,19 @@ const TLS_CODES = new Set([
   'ERR_TLS_CERT_ALTNAME_INVALID',
 ]);
 
-function collectErrorChain(root) {
-  const nodes = [];
-  const seen = new Set();
-  const queue = [root];
+/** 抛出的错误及其 cause / errors 里的子错误；来自 fetch 实现，每一项都可能缺失。 */
+interface ErrorNode {
+  name?: unknown;
+  message?: unknown;
+  code?: unknown;
+  cause?: ErrorNode;
+  errors?: ErrorNode[];
+}
+
+function collectErrorChain(root: unknown): ErrorNode[] {
+  const nodes: ErrorNode[] = [];
+  const seen = new Set<ErrorNode>();
+  const queue = [root as ErrorNode | null | undefined];
   while (queue.length > 0) {
     const cur = queue.shift();
     if (!cur || typeof cur !== 'object' || seen.has(cur)) continue;
@@ -36,11 +47,8 @@ function collectErrorChain(root) {
   return nodes;
 }
 
-/**
- * 将 fetch / undici 异常（含 cause 链与 AggregateError.errors）映射为中文错误说明。
- * @param {unknown} err
- */
-export function describeFetchError(err) {
+/** 将 fetch / undici 异常（含 cause 链与 AggregateError.errors）映射为中文错误说明。 */
+export function describeFetchError(err: unknown): string {
   const nodes = collectErrorChain(err);
 
   for (const node of nodes) {
@@ -69,14 +77,22 @@ export function describeFetchError(err) {
   return '网络请求失败';
 }
 
-/**
- * 对单个目标执行一次 HTTP 探测。
- * @param {{ url: string }} target
- * @param {{ timeoutMs?: number, fetchImpl?: typeof fetch, now?: () => number }} [opts]
- */
-export async function checkTarget(target, opts = {}) {
+/** 探测只用到响应里的这两项。 */
+export type FetchImpl = (url: string, init: RequestInit) => Promise<{
+  status?: number;
+  body?: { cancel?: () => Promise<void> } | null;
+}>;
+
+interface CheckOptions {
+  timeoutMs?: number;
+  fetchImpl?: FetchImpl;
+  now?: () => number;
+}
+
+/** 对单个目标执行一次 HTTP 探测。 */
+export async function checkTarget(target: { url: string }, opts: CheckOptions = {}): Promise<CheckRecord> {
   const timeoutMs = opts.timeoutMs ?? 10_000;
-  const fetchImpl = opts.fetchImpl || globalThis.fetch;
+  const fetchImpl: FetchImpl = opts.fetchImpl || globalThis.fetch;
   const now = opts.now || (() => Date.now());
 
   const start = now();
@@ -122,16 +138,20 @@ export async function checkTarget(target, opts = {}) {
   }
 }
 
-/**
- * 创建定时巡检调度器。
- * @param {{ store: any, intervalMs: number, timeoutMs: number, fetchImpl?: typeof fetch, now?: () => number }} opts
- */
-export function createScheduler(opts) {
+/** 巡检用到的存储能力。 */
+interface CheckStore {
+  getState(): { targets: { id: string }[] };
+  getTarget(id: string): { url: string } | null;
+  recordCheck(id: string, result: CheckRecord): Promise<unknown>;
+}
+
+/** 创建定时巡检调度器。 */
+export function createScheduler(opts: CheckOptions & { store: CheckStore; intervalMs: number }) {
   const { store, intervalMs, timeoutMs, fetchImpl, now } = opts;
-  let timer = null;
+  let timer: NodeJS.Timeout | null = null;
   let runningAll = false;
 
-  async function checkOne(id) {
+  async function checkOne(id: string) {
     const target = store.getTarget(id);
     if (!target) return null;
     const result = await checkTarget(target, { timeoutMs, fetchImpl, now });

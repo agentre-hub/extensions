@@ -4,14 +4,17 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createStateStore, BUCKET_MS, HISTORY_MAX_BUCKETS, HISTORY_MAX_AGE_MS } from '../store.mjs';
-import { createAppServer } from '../server.mjs';
+import { createStateStore, BUCKET_MS, HISTORY_MAX_BUCKETS, HISTORY_MAX_AGE_MS } from '../src/store.ts';
+import type { Investigation, PanelState, PublicState, Target } from '../src/store.ts';
+import type { AgrctlRunner } from '../src/agent.ts';
+import { createAppServer } from '../src/server.ts';
+import type { AppServerOptions } from '../src/server.ts';
 
 async function makeTempDir() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'status-panel-test-'));
 }
 
-async function startTestServer(opts = {}) {
+async function startTestServer(opts: AppServerOptions = {}) {
   const dataDir = opts.dataDir || await makeTempDir();
   const app = await createAppServer({
     host: '127.0.0.1',
@@ -135,7 +138,7 @@ test('目标增删、定时探测、状态变更与静态页面无外链资源',
       body: JSON.stringify({ name: '主站', url: 'https://status.example.com' }),
     });
     assert.equal(addRes.status, 201);
-    const { target } = await addRes.json();
+    const { target } = await addRes.json() as { target: Target };
     assert.equal(target.lastState, 'up');
 
     // 模拟故障，触发单次探测，应记录状态变更
@@ -145,7 +148,7 @@ test('目标增删、定时探测、状态变更与静态页面无外链资源',
       headers: { 'x-requested-with': 'fetch' },
     });
     assert.equal(chkRes.status, 200);
-    const chkData = await chkRes.json();
+    const chkData = await chkRes.json() as { target: Target };
     assert.equal(chkData.target.lastState, 'down');
     assert.equal(chkData.target.history.length, 1);
     assert.equal(chkData.target.history[0].up, 1);
@@ -169,7 +172,7 @@ test('目标增删、定时探测、状态变更与静态页面无外链资源',
     assert.equal(delRes.status, 200);
 
     const stateRes = await fetch(`${srv.baseUrl}/api/state`);
-    const state = await stateRes.json();
+    const state = await stateRes.json() as PublicState;
     assert.equal(state.targets.length, 0);
   } finally {
     await srv.close();
@@ -177,13 +180,13 @@ test('目标增删、定时探测、状态变更与静态页面无外链资源',
 });
 
 test('让 agent 排查：非阻塞执行、持久化会话 ID、追问、停止与结果展示', async () => {
-  const calls = [];
-  let releaseWait;
-  const waitGate = new Promise((resolve) => {
+  const calls: string[][] = [];
+  let releaseWait = () => {};
+  const waitGate = new Promise<void>((resolve) => {
     releaseWait = resolve;
   });
 
-  const fakeRunner = async (args) => {
+  const fakeRunner: AgrctlRunner = async (args) => {
     calls.push(args);
     // 应用不得传递 --as
     assert.ok(!args.includes('--as'), `agrctl 不应带 --as: ${args.join(' ')}`);
@@ -252,7 +255,7 @@ test('让 agent 排查：非阻塞执行、持久化会话 ID、追问、停止�
       headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' },
       body: JSON.stringify({ name: '订单接口', url: 'https://api.example.com/orders' }),
     });
-    const { target } = await addRes.json();
+    const { target } = await addRes.json() as { target: Target };
 
     // 发起排查：在 waitGate 未释放前就应立即返回 202（不阻塞页面）
     const invRes = await fetch(`${srv.baseUrl}/api/targets/${target.id}/investigate`, {
@@ -261,7 +264,7 @@ test('让 agent 排查：非阻塞执行、持久化会话 ID、追问、停止�
       body: JSON.stringify({}),
     });
     assert.equal(invRes.status, 202);
-    const invData = await invRes.json();
+    const invData = await invRes.json() as { investigation: Investigation };
     assert.equal(invData.investigation.conversationId, '11111111-1111-4111-8111-111111111111');
     assert.equal(invData.investigation.status, 'running');
 
@@ -274,20 +277,20 @@ test('让 agent 排查：非阻塞执行、持久化会话 ID、追问、停止�
     assert.equal(dupRes.status, 409);
 
     // 验证会话 ID 已持久化到磁盘
-    const disk = JSON.parse(await fs.readFile(path.join(srv.dataDir, 'state.json'), 'utf8'));
-    assert.equal(disk.targets[0].investigation.conversationId, '11111111-1111-4111-8111-111111111111');
+    const disk = JSON.parse(await fs.readFile(path.join(srv.dataDir, 'state.json'), 'utf8')) as PanelState;
+    assert.equal(disk.targets[0].investigation?.conversationId, '11111111-1111-4111-8111-111111111111');
 
     // 释放 waitGate，等待后台轮询落盘结果
     releaseWait();
-    let finalState;
+    let finalState: PublicState | undefined;
     for (let i = 0; i < 30; i++) {
       const sRes = await fetch(`${srv.baseUrl}/api/state`);
-      finalState = await sRes.json();
-      if (finalState.targets[0].investigation.status === 'idle') break;
+      finalState = await sRes.json() as PublicState;
+      if (finalState.targets[0].investigation?.status === 'idle') break;
       await new Promise((r) => setTimeout(r, 20));
     }
-    assert.equal(finalState.targets[0].investigation.status, 'idle');
-    assert.match(finalState.targets[0].investigation.lastResult, /502/);
+    assert.equal(finalState?.targets[0].investigation?.status, 'idle');
+    assert.match(finalState?.targets[0].investigation?.lastResult ?? '', /502/);
 
     // 追问：调用 agrctl send --session
     const fuRes = await fetch(`${srv.baseUrl}/api/targets/${target.id}/followup`, {
@@ -333,7 +336,7 @@ test('让 agent 排查错误提示：未授权、正忙、找不到 agent 均返
         headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' },
         body: JSON.stringify({ name: '测试服务', url: 'https://err.example.com' }),
       });
-      const { target } = await addRes.json();
+      const { target } = await addRes.json() as { target: Target };
 
       const invRes = await fetch(`${srv.baseUrl}/api/targets/${target.id}/investigate`, {
         method: 'POST',
@@ -341,7 +344,7 @@ test('让 agent 排查错误提示：未授权、正忙、找不到 agent 均返
         body: JSON.stringify({}),
       });
       assert.equal(invRes.status, 400);
-      const body = await invRes.json();
+      const body = await invRes.json() as { error: string };
       assert.match(body.error, tc.expectRe);
     } finally {
       await srv.close();
@@ -378,7 +381,7 @@ test('访客模式（X-Agentre-Visitor）：只读、隐藏 agent 控件与结�
       headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' },
       body: JSON.stringify({ name: '对外官网', url: 'https://user:pass@www.example.com/status?token=secret123' }),
     });
-    const { target } = await addRes.json();
+    const { target } = await addRes.json() as { target: Target };
     await fetch(`${srv.baseUrl}/api/targets/${target.id}/investigate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' },
@@ -392,10 +395,11 @@ test('访客模式（X-Agentre-Visitor）：只读、隐藏 agent 控件与结�
         headers: { 'x-agentre-visitor': hdrVal },
       });
       assert.equal(vStateRes.status, 200);
-      const vState = await vStateRes.json();
+      const vState = await vStateRes.json() as PublicState;
       assert.equal(vState.visitor, true, `X-Agentre-Visitor=${hdrVal} 应判定为访客`);
       assert.equal(vState.settings, undefined);
       assert.equal(vState.targets[0].url, 'https://www.example.com/status');
+      assert.ok(vState.targets[0].lastCheck);
       assert.equal(vState.targets[0].lastCheck.error, undefined);
       assert.equal(vState.targets[0].investigation, undefined);
       assert.doesNotMatch(JSON.stringify(vState), /secret-agent|内部敏感排查结论|pass|secret123|HTTP 500/);
@@ -413,7 +417,7 @@ test('访客模式（X-Agentre-Visitor）：只读、隐藏 agent 控件与结�
     assert.doesNotMatch(vHtml, /secret-agent|内部敏感排查结论|secret123/);
 
     // 访客所有写接口一律 403
-    const writeAttempts = [
+    const writeAttempts: [string, string, object | null][] = [
       ['POST', '/api/targets', { name: '恶意', url: 'https://evil.example' }],
       ['DELETE', `/api/targets/${target.id}`, null],
       ['POST', `/api/targets/${target.id}/check`, null],
@@ -471,7 +475,7 @@ test('删除目标会中止其后台排查跟随循环', async () => {
       headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' },
       body: JSON.stringify({ name: '待删服务', url: 'https://del.example.com' }),
     });
-    const { target } = await addRes.json();
+    const { target } = await addRes.json() as { target: Target };
 
     const invRes = await fetch(`${srv.baseUrl}/api/targets/${target.id}/investigate`, {
       method: 'POST',

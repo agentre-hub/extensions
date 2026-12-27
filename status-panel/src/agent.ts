@@ -3,12 +3,41 @@
 
 import { execFile } from 'node:child_process';
 
+import { RequestError } from './request-error.ts';
+import type { Investigation, InvestigationMessage, StateStore, Target } from './store.ts';
+
 const NOT_GRANTED_RE = /not_allowed|not_granted|not\s+allowed|not\s+granted|unauthorized|forbidden|permission\s+denied|未获允许|未授权|未开启|不允许/i;
 const BUSY_RE = /\bbusy\b|too\s+many\s+concurrent|并发|同时最多|正忙/i;
 const NOT_FOUND_RE = /not_found|not\s+found|no\s+such\s+agent|unknown\s+agent|找不到|不存在/i;
 const OFFLINE_RE = /\boffline\b|unreachable|econnrefused|enoent|not\s+running|无法连接|未登录/i;
 
-function defaultRunner(args, { signal, timeoutMs = 45_000 } = {}) {
+export interface RunResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+export interface RunOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+/** 执行一次 agrctl；失败也以结果返回，不抛错。 */
+export type AgrctlRunner = (args: string[], opts?: RunOptions) => Promise<RunResult>;
+
+/** agrctl 的 JSON 输出；不同命令给出其中的一部分。 */
+interface AgrctlReply {
+  code?: string;
+  /** 会话失败时是说明文字，命令失败时是带 code 的对象。 */
+  error?: { code?: string };
+  status?: string;
+  text?: string;
+  session?: string;
+  conversationId?: string;
+  messages?: (Partial<InvestigationMessage> | null)[];
+}
+
+function defaultRunner(args: string[], { signal, timeoutMs = 45_000 }: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve) => {
     execFile(
       'agrctl',
@@ -32,17 +61,17 @@ function defaultRunner(args, { signal, timeoutMs = 45_000 } = {}) {
   });
 }
 
-function parseJsonSafe(text) {
+function parseJsonSafe(text: string): AgrctlReply | null {
   const trimmed = String(text || '').trim();
   if (!trimmed) return null;
   try {
-    return JSON.parse(trimmed);
+    return JSON.parse(trimmed) as AgrctlReply | null;
   } catch {
     return null;
   }
 }
 
-function classifyAgrctlError(res) {
+function classifyAgrctlError(res: RunResult): string {
   const combined = `${res?.stderr || ''}\n${res?.stdout || ''}`;
   const parsed = parseJsonSafe(res?.stderr) || parseJsonSafe(res?.stdout);
   const code = String(parsed?.code || parsed?.error?.code || '').toLowerCase();
@@ -62,12 +91,8 @@ function classifyAgrctlError(res) {
   return 'unknown';
 }
 
-/**
- * 把 agrctl 退出错误翻译为面向用户的中文说明与下一步指引。
- * @param {{ exitCode?: number, stderr?: string, stdout?: string }} res
- * @param {string} [agentName]
- */
-export function formatAgrctlError(res, agentName = '') {
+/** 把 agrctl 退出错误翻译为面向用户的中文说明与下一步指引。 */
+export function formatAgrctlError(res: RunResult, agentName = ''): string {
   const kind = classifyAgrctlError(res);
   if (kind === 'not_allowed') {
     return '尚未获得使用 agent 的权限。请在 Agentre「应用 → 状态面板 → 设置」中开启「允许使用 agent」并勾选可用的 agent 后重试。';
@@ -85,11 +110,10 @@ export function formatAgrctlError(res, agentName = '') {
   return '调用 agent 失败，请检查 Agentre 应用设置中的 agent 授权与运行状态后重试。';
 }
 
-/**
- * 基于 5 分钟分桶历史与最近一次探测结果构造默认排查提示词。
- * @param {object} target
- */
-export function buildDefaultPrompt(target) {
+/** 基于 5 分钟分桶历史与最近一次探测结果构造默认排查提示词。 */
+export function buildDefaultPrompt(
+  target: Pick<Target, 'name' | 'url' | 'lastState' | 'lastCheck' | 'history'>,
+): string {
   const buckets = Array.isArray(target.history) ? target.history : [];
   let totalUp = 0;
   let totalDown = 0;
@@ -126,18 +150,18 @@ export function buildDefaultPrompt(target) {
   return lines.join('\n');
 }
 
-function extractMessages(rawStdout) {
+function extractMessages(rawStdout: string): InvestigationMessage[] {
   const parsed = parseJsonSafe(rawStdout);
   const list = Array.isArray(parsed?.messages) ? parsed.messages : [];
   return list
-    .filter((m) => m && typeof m.text === 'string' && m.text.trim() !== '')
+    .filter((m): m is InvestigationMessage => m !== null && typeof m.text === 'string' && m.text.trim() !== '')
     .map((m) => ({
       role: m.role === 'user' ? 'user' : 'assistant',
       text: m.text,
     }));
 }
 
-function latestAssistantText(messages, fallback = '') {
+function latestAssistantText(messages: InvestigationMessage[], fallback = ''): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i].role === 'assistant' && messages[i].text.trim()) {
       return messages[i].text;
@@ -146,7 +170,7 @@ function latestAssistantText(messages, fallback = '') {
   return fallback;
 }
 
-function sleepAbortable(ms, signal) {
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     const onAbort = () => {
@@ -162,24 +186,25 @@ function sleepAbortable(ms, signal) {
   });
 }
 
-/**
- * 创建 agent 排查控制器。
- * @param {{ store: any, runner?: Function, waitingPollMs?: number, initialBackoffMs?: number, maxBackoffMs?: number }} opts
- */
-export function createAgentController(opts) {
+/** 创建 agent 排查控制器。 */
+export function createAgentController(opts: {
+  store: StateStore;
+  runner?: AgrctlRunner;
+  waitingPollMs?: number;
+  initialBackoffMs?: number;
+  maxBackoffMs?: number;
+}) {
   const store = opts.store;
   const runner = opts.runner || defaultRunner;
   const waitingPollMs = opts.waitingPollMs ?? 5_000;
   const initialBackoffMs = opts.initialBackoffMs ?? 5_000;
   const maxBackoffMs = opts.maxBackoffMs ?? 60_000;
 
-  /** @type {Map<string, AbortController>} */
-  const activeLoops = new Map();
-  /** @type {Set<string>} */
-  const startingTargets = new Set();
+  const activeLoops = new Map<string, AbortController>();
+  const startingTargets = new Set<string>();
   let disposed = false;
 
-  function cancelLoop(targetId) {
+  function cancelLoop(targetId: string): void {
     const ctrl = activeLoops.get(targetId);
     if (ctrl) {
       ctrl.abort();
@@ -187,13 +212,13 @@ export function createAgentController(opts) {
     }
   }
 
-  async function safeUpdate(targetId, patch, signal) {
+  async function safeUpdate(targetId: string, patch: Partial<Investigation>, signal?: AbortSignal) {
     if (disposed || signal?.aborted) return null;
     if (!store.getTarget(targetId)) return null;
     return store.updateInvestigation(targetId, patch);
   }
 
-  async function fetchMessages(conversationId, signal) {
+  async function fetchMessages(conversationId: string, signal?: AbortSignal) {
     if (disposed || signal?.aborted) return null;
     const res = await runner(['messages', conversationId, '--last', '20', '-o', 'json'], {
       signal,
@@ -203,7 +228,7 @@ export function createAgentController(opts) {
     return extractMessages(res.stdout);
   }
 
-  function startFollowLoop(targetId, conversationId) {
+  function startFollowLoop(targetId: string, conversationId: string): void {
     if (disposed || !conversationId) return;
     cancelLoop(targetId);
     const controller = new AbortController();
@@ -320,16 +345,14 @@ export function createAgentController(opts) {
       }
     },
 
-    cancel(targetId) {
+    cancel(targetId: string) {
       cancelLoop(targetId);
     },
 
-    async investigate(targetId, { agentName, prompt } = {}) {
+    async investigate(targetId: string, { agentName, prompt }: { agentName?: unknown; prompt?: unknown } = {}) {
       const target = store.getTarget(targetId);
       if (!target) {
-        const err = new Error('找不到对应的监控目标');
-        err.statusCode = 404;
-        throw err;
+        throw new RequestError('找不到对应的监控目标', 404);
       }
       // 在 await 之前同步占位，防止同一目标并发或重复发起排查
       if (
@@ -337,15 +360,11 @@ export function createAgentController(opts) {
         || target.investigation?.status === 'running'
         || target.investigation?.status === 'waiting'
       ) {
-        const err = new Error('该目标当前已有正在进行的排查会话，请等待完成或先停止后再试。');
-        err.statusCode = 409;
-        throw err;
+        throw new RequestError('该目标当前已有正在进行的排查会话，请等待完成或先停止后再试。', 409);
       }
       const chosenAgent = String(agentName || store.getState().settings.agentName || '').trim();
       if (!chosenAgent) {
-        const err = new Error('请先在上方填写要使用的 agent 名称并保存，再发起排查。');
-        err.statusCode = 400;
-        throw err;
+        throw new RequestError('请先在上方填写要使用的 agent 名称并保存，再发起排查。', 400);
       }
 
       startingTargets.add(targetId);
@@ -362,12 +381,10 @@ export function createAgentController(opts) {
             status: 'failed',
             lastError: message,
           });
-          const err = new Error(message);
-          err.statusCode = 400;
-          throw err;
+          throw new RequestError(message, 400);
         }
 
-        const parsed = parseJsonSafe(res.stdout) || {};
+        const parsed: AgrctlReply = parseJsonSafe(res.stdout) || {};
         const conversationId = String(parsed.session || parsed.conversationId || '').trim();
         if (!conversationId) {
           const message = 'agent 未返回有效的会话标识，请检查 Agentre 状态后重试。';
@@ -376,9 +393,7 @@ export function createAgentController(opts) {
             status: 'failed',
             lastError: message,
           });
-          const err = new Error(message);
-          err.statusCode = 502;
-          throw err;
+          throw new RequestError(message, 502);
         }
 
         const inv = await safeUpdate(targetId, {
@@ -398,24 +413,18 @@ export function createAgentController(opts) {
       }
     },
 
-    async followUp(targetId, { text } = {}) {
+    async followUp(targetId: string, { text }: { text?: unknown } = {}) {
       const target = store.getTarget(targetId);
       if (!target) {
-        const err = new Error('找不到对应的监控目标');
-        err.statusCode = 404;
-        throw err;
+        throw new RequestError('找不到对应的监控目标', 404);
       }
       const conversationId = target.investigation?.conversationId;
       if (!conversationId) {
-        const err = new Error('该目标尚未发起排查会话，请先点击「让 agent 排查」。');
-        err.statusCode = 400;
-        throw err;
+        throw new RequestError('该目标尚未发起排查会话，请先点击「让 agent 排查」。', 400);
       }
       const cleanText = String(text || '').trim();
       if (!cleanText) {
-        const err = new Error('请输入追问内容');
-        err.statusCode = 400;
-        throw err;
+        throw new RequestError('请输入追问内容', 400);
       }
       const res = await runner(['send', '--session', conversationId, '-o', 'json', '--', cleanText], {
         timeoutMs: 30_000,
@@ -424,9 +433,7 @@ export function createAgentController(opts) {
       if (res.exitCode !== 0) {
         // 追问失败仅返回错误，不覆盖已有排查状态与结论
         const message = formatAgrctlError(res, target.investigation?.agentName || '');
-        const err = new Error(message);
-        err.statusCode = 400;
-        throw err;
+        throw new RequestError(message, 400);
       }
       const prevMessages = Array.isArray(target.investigation?.messages) ? target.investigation.messages : [];
       const inv = await safeUpdate(targetId, {
@@ -440,27 +447,21 @@ export function createAgentController(opts) {
       return inv;
     },
 
-    async stop(targetId) {
+    async stop(targetId: string) {
       const target = store.getTarget(targetId);
       if (!target) {
-        const err = new Error('找不到对应的监控目标');
-        err.statusCode = 404;
-        throw err;
+        throw new RequestError('找不到对应的监控目标', 404);
       }
       const conversationId = target.investigation?.conversationId;
       if (!conversationId) {
-        const err = new Error('当前没有可停止的排查会话');
-        err.statusCode = 400;
-        throw err;
+        throw new RequestError('当前没有可停止的排查会话', 400);
       }
       cancelLoop(targetId);
       const res = await runner(['stop', conversationId, '-o', 'json'], { timeoutMs: 15_000 });
       if (disposed) return null;
       if (res.exitCode !== 0) {
         const message = formatAgrctlError(res, target.investigation?.agentName || '');
-        const err = new Error(message);
-        err.statusCode = 400;
-        throw err;
+        throw new RequestError(message, 400);
       }
       const messages = (await fetchMessages(conversationId)) || target.investigation?.messages || [];
       return safeUpdate(targetId, {

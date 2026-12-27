@@ -1,7 +1,9 @@
 // 单页静态 HTML 渲染：零外部资源、支持系统明暗主题、键盘可达、内联 SVG 柱状图与访客只读视图。
 // 下列纯函数同时被服务端 SSR 与内嵌页面脚本复用，避免双份模板漂移。
 
-export function escapeHtml(str) {
+import type { Bucket, PublicState, PublicTarget, Target } from './store.ts';
+
+export function escapeHtml(str: string): string {
   return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -10,7 +12,7 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-export function safeJsonForScript(value) {
+export function safeJsonForScript(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')
@@ -19,26 +21,34 @@ export function safeJsonForScript(value) {
     .replace(/\u2029/g, '\\u2029');
 }
 
-export function formatIntervalText(seconds) {
+export function formatIntervalText(seconds: number): string {
   const s = Math.max(1, Math.round(Number(seconds) || 60));
   if (s % 3600 === 0) return `每 ${s / 3600} 小时检查一次`;
   if (s % 60 === 0) return `每 ${s / 60} 分钟检查一次`;
   return `每 ${s} 秒检查一次`;
 }
 
-export function formatTimeHM(ms) {
+export function formatTimeHM(ms: number): string {
   const d = new Date(ms);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
 }
 
-export function computeUptimeSlots(history, nowMs) {
+export interface UptimeSlot {
+  start: number;
+  end: number;
+  up: number;
+  down: number;
+  status: 'empty' | 'partial' | 'down' | 'up';
+}
+
+export function computeUptimeSlots(history: Bucket[], nowMs: number): UptimeSlot[] {
   const HALF_HOUR_MS = 30 * 60 * 1000;
   const SLOT_COUNT = 48;
   const endSlot = Math.floor(nowMs / HALF_HOUR_MS) * HALF_HOUR_MS;
   const firstSlot = endSlot - (SLOT_COUNT - 1) * HALF_HOUR_MS;
-  const slots = [];
+  const slots: UptimeSlot[] = [];
   for (let i = 0; i < SLOT_COUNT; i++) {
     const start = firstSlot + i * HALF_HOUR_MS;
     slots.push({ start, end: start + HALF_HOUR_MS, up: 0, down: 0, status: 'empty' });
@@ -62,7 +72,7 @@ export function computeUptimeSlots(history, nowMs) {
   return slots;
 }
 
-export function computeAvailabilityText(history) {
+export function computeAvailabilityText(history: Bucket[]): string {
   const list = Array.isArray(history) ? history : [];
   let up = 0;
   let down = 0;
@@ -76,7 +86,7 @@ export function computeAvailabilityText(history) {
   return down === 0 ? '100%' : `${pct.toFixed(1)}%`;
 }
 
-export function renderUptimeSvg(history, nowMs) {
+export function renderUptimeSvg(history: Bucket[], nowMs: number): string {
   const slots = computeUptimeSlots(history, nowMs);
   const barW = 3;
   const gap = 5;
@@ -105,7 +115,7 @@ export function renderUptimeSvg(history, nowMs) {
     + '<div class="uptime-axis"><span>24 小时前</span><span>现在</span></div>';
 }
 
-export function stateBadgeText(target, nowMs) {
+export function stateBadgeText(target: Pick<Target, 'lastState' | 'previousState' | 'stateChangedAt'>, nowMs: number): string {
   const RECENT_CHANGE_MS = 10 * 60 * 1000;
   const isRecent = typeof target.stateChangedAt === 'number'
     && (nowMs - target.stateChangedAt) >= 0
@@ -119,13 +129,13 @@ export function stateBadgeText(target, nowMs) {
   return '待检查';
 }
 
-export function stateBadgeClass(target) {
+export function stateBadgeClass(target: Pick<Target, 'lastState'>): string {
   if (target.lastState === 'up') return 'badge-up';
   if (target.lastState === 'down') return 'badge-down';
   return 'badge-unknown';
 }
 
-export function invStatusLabel(st) {
+export function invStatusLabel(st: string): [string, string] {
   if (st === 'running') return ['进行中', 'badge-warn'];
   if (st === 'waiting') return ['等待人工处理', 'badge-warn'];
   if (st === 'idle') return ['已完成', 'badge-up'];
@@ -134,7 +144,7 @@ export function invStatusLabel(st) {
   return ['未开始', 'badge-unknown'];
 }
 
-export function renderOwnerExtras(target, confirmDeleteId) {
+export function renderOwnerExtras(target: PublicTarget, confirmDeleteId: string): string {
   const inv = target.investigation;
   const busy = Boolean(inv && (inv.status === 'running' || inv.status === 'waiting'));
   const deleteControls = confirmDeleteId === target.id
@@ -170,7 +180,13 @@ export function renderOwnerExtras(target, confirmDeleteId) {
     + '</div>';
 }
 
-export function renderTargetCardHtml(target, opts) {
+export interface CardOptions {
+  visitor?: boolean;
+  nowMs?: number;
+  confirmDeleteId?: string;
+}
+
+export function renderTargetCardHtml(target: PublicTarget, opts: CardOptions): string {
   const visitor = Boolean(opts?.visitor);
   const nowMs = typeof opts?.nowMs === 'number' ? opts.nowMs : Date.now();
   const confirmDeleteId = String(opts?.confirmDeleteId || '');
@@ -195,7 +211,7 @@ export function renderTargetCardHtml(target, opts) {
     + '</article>';
 }
 
-export function cardSignature(target, opts) {
+export function cardSignature(target: PublicTarget, opts: CardOptions): string {
   const HALF_HOUR_MS = 30 * 60 * 1000;
   const nowMs = typeof opts?.nowMs === 'number' ? opts.nowMs : Date.now();
   return JSON.stringify({
@@ -212,13 +228,13 @@ export function cardSignature(target, opts) {
   });
 }
 
-export function diffCardList(prevOrder, prevSigs, nextTargets, opts) {
+export function diffCardList(prevOrder: string[], prevSigs: Record<string, string>, nextTargets: PublicTarget[], opts: CardOptions) {
   const nextOrder = nextTargets.map((t) => t.id);
   const nextSet = new Set(nextOrder);
   const prevSet = new Set(prevOrder);
-  const nextSigs = {};
-  const toInsert = [];
-  const toUpdate = [];
+  const nextSigs: Record<string, string> = {};
+  const toInsert: string[] = [];
+  const toUpdate: string[] = [];
   const toRemove = prevOrder.filter((id) => !nextSet.has(id));
 
   for (let i = 0; i < nextTargets.length; i++) {
@@ -254,12 +270,13 @@ export function diffCardList(prevOrder, prevSigs, nextTargets, opts) {
   };
 }
 
-export function shouldPoll(visibilityState, inFlight) {
+export function shouldPoll(visibilityState: string, inFlight: boolean): boolean {
   return visibilityState === 'visible' && !inFlight;
 }
 
-function buildSharedClientFunctions(visitor) {
-  const fns = [
+// 页面脚本按名字调用这些函数，拿到的是打包后的函数原文：函数体不能用到列表以外的模块级内容。
+function buildSharedClientFunctions(visitor: boolean): string {
+  const fns: ((...args: never[]) => unknown)[] = [
     escapeHtml,
     formatTimeHM,
     computeUptimeSlots,
@@ -278,12 +295,8 @@ function buildSharedClientFunctions(visitor) {
   return fns.map((fn) => fn.toString()).join('\n');
 }
 
-/**
- * 渲染状态面板首页 HTML。
- * @param {object} publicState 已经过 toPublicState 过滤的状态对象
- * @param {{ nowMs?: number }} [opts]
- */
-export function renderPageHtml(publicState, opts = {}) {
+/** 渲染状态面板首页 HTML；publicState 须已经过 toPublicState 过滤。 */
+export function renderPageHtml(publicState: PublicState, opts: { nowMs?: number } = {}): string {
   const visitor = Boolean(publicState.visitor);
   const nowMs = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
   const initialJson = safeJsonForScript(publicState);

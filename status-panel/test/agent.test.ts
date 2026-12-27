@@ -4,20 +4,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createStateStore, BUCKET_MS } from '../store.mjs';
-import { createAgentController, buildDefaultPrompt } from '../agent.mjs';
+import { waitFor } from '../../lib/test/support.ts';
+import { RequestError } from '../src/request-error.ts';
+import { createStateStore, BUCKET_MS } from '../src/store.ts';
+import { createAgentController, buildDefaultPrompt } from '../src/agent.ts';
 
 async function makeTempDir() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'status-panel-agent-test-'));
-}
-
-async function waitUntil(pred, timeoutMs = 2000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (pred()) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error('等待条件超时');
 }
 
 test('agent: buildDefaultPrompt 基于 5 分钟桶与 lastCheck 生成摘要', () => {
@@ -71,9 +64,9 @@ test('agent: 跟随循环不因超过 20 轮而放弃，直到会话结束', asy
 
     try {
       await agent.investigate(target.id);
-      await waitUntil(() => store.getTarget(target.id)?.investigation?.status === 'idle');
+      await waitFor(() => store.getTarget(target.id)?.investigation?.status === 'idle');
       assert.equal(waitCalls, 26);
-      assert.equal(store.getTarget(target.id).investigation.lastResult, '26 轮后完成');
+      assert.equal(store.getTarget(target.id)?.investigation?.lastResult, '26 轮后完成');
     } finally {
       agent.dispose();
     }
@@ -119,10 +112,10 @@ test('agent: waiting 状态下持续轮询直到用户处理完成，且重启�
 
     try {
       agent.resume();
-      await waitUntil(() => store.getTarget(target.id)?.investigation?.status === 'idle');
+      await waitFor(() => store.getTarget(target.id)?.investigation?.status === 'idle');
       assert.ok(waitCalls >= 3);
-      assert.equal(store.getTarget(target.id).investigation.lastError, '');
-      assert.equal(store.getTarget(target.id).investigation.lastResult, '用户已批准并完成');
+      assert.equal(store.getTarget(target.id)?.investigation?.lastError, '');
+      assert.equal(store.getTarget(target.id)?.investigation?.lastResult, '用户已批准并完成');
     } finally {
       agent.dispose();
     }
@@ -170,10 +163,10 @@ test('agent: 临时 offline 错误退避重试；not_found 立即以中文错误
     try {
       await agent.investigate(t1.id);
       await agent.investigate(t2.id);
-      await waitUntil(() => store.getTarget(t1.id)?.investigation?.status === 'idle');
-      await waitUntil(() => store.getTarget(t2.id)?.investigation?.status === 'failed');
+      await waitFor(() => store.getTarget(t1.id)?.investigation?.status === 'idle');
+      await waitFor(() => store.getTarget(t2.id)?.investigation?.status === 'failed');
       assert.equal(t1Waits, 3);
-      assert.match(store.getTarget(t2.id).investigation.lastError, /找不到/);
+      assert.match(store.getTarget(t2.id)?.investigation?.lastError ?? '', /找不到/);
     } finally {
       agent.dispose();
     }
@@ -189,8 +182,8 @@ test('agent: 并发/重复发起排查返回 409，追问失败不破坏已完�
     await store.updateSettings({ agentName: 'ops' });
     const target = await store.addTarget({ name: '并发测试', url: 'https://example.com' });
 
-    let releaseSend;
-    const sendGate = new Promise((r) => { releaseSend = r; });
+    let releaseSend = () => {};
+    const sendGate = new Promise<void>((r) => { releaseSend = r; });
     let failFollowUp = false;
 
     const agent = createAgentController({
@@ -223,18 +216,18 @@ test('agent: 并发/重复发起排查返回 409，追问失败不破坏已完�
     const p1 = agent.investigate(target.id);
     await assert.rejects(
       () => agent.investigate(target.id),
-      (err) => err.statusCode === 409 && /正在进行/.test(err.message),
+      (err) => err instanceof RequestError && err.statusCode === 409 && /正在进行/.test(err.message),
     );
     releaseSend();
     await p1;
-    await waitUntil(() => store.getTarget(target.id)?.investigation?.status === 'idle');
+    await waitFor(() => store.getTarget(target.id)?.investigation?.status === 'idle');
 
     // 追问失败：返回错误，但原会话仍保持 idle 与原结果
     failFollowUp = true;
     await assert.rejects(() => agent.followUp(target.id, { text: '再查一下' }));
-    const afterFail = store.getTarget(target.id).investigation;
-    assert.equal(afterFail.status, 'idle');
-    assert.equal(afterFail.lastResult, '初版排查结论');
+    const afterFail = store.getTarget(target.id)?.investigation;
+    assert.equal(afterFail?.status, 'idle');
+    assert.equal(afterFail?.lastResult, '初版排查结论');
 
     // dispose 后不再写入 store
     let writesAfterDispose = 0;

@@ -11,9 +11,12 @@ import {
   cardSignature,
   diffCardList,
   shouldPoll,
-} from '../ui.mjs';
+} from '../src/ui.ts';
+import type { PublicTarget, Target } from '../src/store.ts';
 
 const HALF_HOUR_MS = 30 * 60 * 1000;
+
+type Badge = Pick<Target, 'lastState' | 'previousState' | 'stateChangedAt'>;
 
 test('ui: 48 个半小时槽位对齐 now，区分无数据/正常/异常/部分异常，含 title 与时间轴标签', () => {
   const nowMs = Math.floor(1_700_000_000_000 / HALF_HOUR_MS) * HALF_HOUR_MS + 10 * 60 * 1000;
@@ -41,8 +44,8 @@ test('ui: 48 个半小时槽位对齐 now，区分无数据/正常/异常/部分
 
 test('ui: 「刚刚恢复」「刚刚异常」仅在状态变更后 10 分钟内显示', () => {
   const changedAt = 1_700_000_000_000;
-  const recovered = { lastState: 'up', previousState: 'down', stateChangedAt: changedAt };
-  const broken = { lastState: 'down', previousState: 'up', stateChangedAt: changedAt };
+  const recovered: Badge = { lastState: 'up', previousState: 'down', stateChangedAt: changedAt };
+  const broken: Badge = { lastState: 'down', previousState: 'up', stateChangedAt: changedAt };
 
   assert.equal(stateBadgeText(recovered, changedAt + 9 * 60 * 1000), '刚刚恢复');
   assert.equal(stateBadgeText(recovered, changedAt + 10 * 60 * 1000), '运行正常');
@@ -52,15 +55,16 @@ test('ui: 「刚刚恢复」「刚刚异常」仅在状态变更后 10 分钟内
 
 test('ui: 纯 diff 逻辑仅更新数据变化的卡片，隐藏标签页或进行中时跳过轮询', () => {
   const nowMs = 1_700_000_000_000;
-  const t1 = { id: 'a', name: 'A', url: 'https://a.example', lastState: 'up', previousState: null, stateChangedAt: null, lastCheck: { at: nowMs, ok: true, status: 200, latencyMs: 10, error: '' }, history: [] };
-  const t2 = { id: 'b', name: 'B', url: 'https://b.example', lastState: 'up', previousState: null, stateChangedAt: null, lastCheck: { at: nowMs, ok: true, status: 200, latencyMs: 20, error: '' }, history: [] };
+  const t1: PublicTarget = { id: 'a', name: 'A', url: 'https://a.example', createdAt: nowMs, lastState: 'up', previousState: null, stateChangedAt: null, lastCheck: { at: nowMs, ok: true, status: 200, latencyMs: 10, error: '' }, history: [] };
+  const t2Check = { at: nowMs, ok: true, status: 200, latencyMs: 20, error: '' };
+  const t2: PublicTarget = { id: 'b', name: 'B', url: 'https://b.example', createdAt: nowMs, lastState: 'up', previousState: null, stateChangedAt: null, lastCheck: t2Check, history: [] };
 
   const opts = { visitor: false, nowMs, confirmDeleteId: '' };
   const prevOrder = ['a', 'b'];
   const prevSigs = { a: cardSignature(t1, opts), b: cardSignature(t2, opts) };
 
   // 仅 t2 延迟变化：t1 不应被标记为更新
-  const t2Updated = { ...t2, lastCheck: { ...t2.lastCheck, latencyMs: 35 } };
+  const t2Updated = { ...t2, lastCheck: { ...t2Check, latencyMs: 35 } };
   const diff = diffCardList(prevOrder, prevSigs, [t1, t2Updated], opts);
   assert.deepEqual(diff.toUpdate, ['b']);
   assert.deepEqual(diff.toInsert, []);
@@ -79,10 +83,11 @@ test('ui: 文案、可访问性、内联删除确认、无访客横幅与脚本 
 
   const nowMs = 1_700_000_000_000;
   const xssName = '</script><script>alert(1)</script>\u2028\u2029';
-  const target = {
+  const target: PublicTarget = {
     id: 't-xss',
     name: xssName,
     url: 'https://example.com',
+    createdAt: nowMs,
     lastState: 'down',
     previousState: null,
     stateChangedAt: null,
@@ -92,6 +97,7 @@ test('ui: 文案、可访问性、内联删除确认、无访客横幅与脚本 
       conversationId: 'c1',
       agentName: 'ops',
       status: 'running',
+      updatedAt: nowMs,
       lastError: '',
       lastResult: '',
       messages: [],

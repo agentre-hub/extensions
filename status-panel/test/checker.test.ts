@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import type { AddressInfo } from 'node:net';
 
-import { checkTarget, createScheduler, describeFetchError } from '../checker.mjs';
+import { checkTarget, createScheduler, describeFetchError } from '../src/checker.ts';
 
-async function getClosedPort() {
+async function getClosedPort(): Promise<number> {
   const server = net.createServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
   await new Promise((resolve) => server.close(resolve));
   return port;
 }
@@ -59,15 +60,15 @@ test('checker: 每次检查都会取消响应体，防止套接字与内存泄�
 
 test('checker: start() 立即执行首次检查，且 recordCheck 异常不会触发 unhandledRejection', async () => {
   let checks = 0;
-  const unhandled = [];
-  const onUnhandled = (err) => unhandled.push(err);
+  const unhandled: unknown[] = [];
+  const onUnhandled = (err: unknown) => unhandled.push(err);
   process.on('unhandledRejection', onUnhandled);
 
   const fakeStore = {
     getState() {
       return { targets: [{ id: 't1', url: 'https://example.com' }] };
     },
-    getTarget(id) {
+    getTarget(id: string) {
       return id === 't1' ? { id: 't1', url: 'https://example.com' } : null;
     },
     async recordCheck() {

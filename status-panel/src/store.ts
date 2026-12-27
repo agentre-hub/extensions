@@ -4,11 +4,100 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { errorInfo } from '../../lib/errors.ts';
+
 export const BUCKET_MS = 5 * 60 * 1000;
 export const HISTORY_MAX_BUCKETS = 288;
 export const HISTORY_MAX_AGE_MS = HISTORY_MAX_BUCKETS * BUCKET_MS;
 
-function emptyState() {
+/** 一个 5 分钟桶。 */
+export interface Bucket {
+  at: number;
+  up: number;
+  down: number;
+  latencyMs: number;
+}
+
+export interface CheckRecord {
+  at: number;
+  ok: boolean;
+  status: number;
+  latencyMs: number;
+  error: string;
+}
+
+export interface InvestigationMessage {
+  role: string;
+  text: string;
+}
+
+export interface Investigation {
+  conversationId: string;
+  agentName: string;
+  status: 'idle' | 'running' | 'waiting' | 'stopped' | 'failed';
+  updatedAt: number;
+  lastError: string;
+  lastResult: string;
+  messages: InvestigationMessage[];
+}
+
+export interface Target {
+  id: string;
+  name: string;
+  url: string;
+  createdAt: number;
+  lastState: 'up' | 'down' | 'unknown';
+  previousState: 'up' | 'down' | null;
+  stateChangedAt: number | null;
+  lastCheck: CheckRecord | null;
+  history: Bucket[];
+  investigation: Investigation | null;
+}
+
+export interface PanelState {
+  version: number;
+  settings: { agentName: string };
+  targets: Target[];
+}
+
+/** 磁盘上的状态文件；可能来自旧版本或被手工改过，每一项都要校验。 */
+interface StoredState {
+  settings?: { agentName?: unknown } | null;
+  targets?: StoredTarget[];
+}
+
+interface StoredTarget {
+  id?: unknown;
+  name?: unknown;
+  url?: unknown;
+  createdAt?: unknown;
+  lastState?: unknown;
+  previousState?: unknown;
+  stateChangedAt?: unknown;
+  lastCheck?: StoredCheck | null;
+  history?: StoredBucket[];
+  investigation?: Investigation | null;
+}
+
+type StoredCheck = { [K in keyof CheckRecord]?: unknown };
+type StoredBucket = { [K in keyof Bucket]?: unknown };
+
+/** 返回给页面的监控目标；访客视图没有 status、error 与 investigation。 */
+export interface PublicTarget extends Omit<Target, 'lastCheck' | 'investigation'> {
+  lastCheck: (Pick<CheckRecord, 'at' | 'ok' | 'latencyMs'> & Partial<CheckRecord>) | null;
+  investigation?: Investigation;
+}
+
+export interface PublicState {
+  visitor: boolean;
+  config: { checkIntervalSeconds: number; timeoutSeconds: number };
+  targets: PublicTarget[];
+  settings?: { agentName: string };
+}
+
+export type StateStore = Awaited<ReturnType<typeof createStateStore>>;
+
+function emptyState(): PanelState {
   return {
     version: 1,
     settings: {
@@ -18,13 +107,13 @@ function emptyState() {
   };
 }
 
-function bucketStart(ms) {
+function bucketStart(ms: number): number {
   return Math.floor(ms / BUCKET_MS) * BUCKET_MS;
 }
 
-function normalizeUrl(raw) {
+function normalizeUrl(raw: unknown): string {
   const trimmed = String(raw || '').trim();
-  let parsed;
+  let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
@@ -36,7 +125,7 @@ function normalizeUrl(raw) {
   return parsed.toString();
 }
 
-function sanitizeVisitorUrl(raw) {
+function sanitizeVisitorUrl(raw: string): string {
   try {
     const parsed = new URL(raw);
     return `${parsed.origin}${parsed.pathname}`;
@@ -45,11 +134,11 @@ function sanitizeVisitorUrl(raw) {
   }
 }
 
-function pruneBuckets(history, nowMs) {
+function pruneBuckets(history: StoredBucket[] | undefined, nowMs: number): Bucket[] {
   if (!Array.isArray(history)) return [];
   const latestSlot = bucketStart(nowMs);
   const minSlot = latestSlot - (HISTORY_MAX_BUCKETS - 1) * BUCKET_MS;
-  const bySlot = new Map();
+  const bySlot = new Map<number, Bucket>();
 
   for (const item of history) {
     if (!item || typeof item !== 'object') continue;
@@ -84,7 +173,7 @@ function pruneBuckets(history, nowMs) {
   return sorted;
 }
 
-function normalizeLastCheck(raw) {
+function normalizeLastCheck(raw: StoredCheck | null | undefined): CheckRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   if (typeof raw.at !== 'number' || !Number.isFinite(raw.at)) return null;
   return {
@@ -96,15 +185,14 @@ function normalizeLastCheck(raw) {
   };
 }
 
-/**
- * 裁剪状态供接口返回；访客视图仅保留 origin + pathname，并剥离错误详情、agent 设置与排查结果。
- * @param {object} state
- * @param {{ visitor?: boolean, intervalSeconds?: number, timeoutSeconds?: number }} [opts]
- */
-export function toPublicState(state, opts = {}) {
+/** 裁剪状态供接口返回；访客视图仅保留 origin + pathname，并剥离错误详情、agent 设置与排查结果。 */
+export function toPublicState(
+  state: PanelState,
+  opts: { visitor?: boolean; intervalSeconds?: number; timeoutSeconds?: number } = {},
+): PublicState {
   const visitor = Boolean(opts.visitor);
   const targets = state.targets.map((t) => {
-    const base = {
+    const base: PublicTarget = {
       id: t.id,
       name: t.name,
       url: visitor ? sanitizeVisitorUrl(t.url) : t.url,
@@ -130,7 +218,7 @@ export function toPublicState(state, opts = {}) {
     return base;
   });
 
-  const out = {
+  const out: PublicState = {
     visitor,
     config: {
       checkIntervalSeconds: opts.intervalSeconds ?? 60,
@@ -144,11 +232,8 @@ export function toPublicState(state, opts = {}) {
   return out;
 }
 
-/**
- * 创建基于 state.json 的原子持久化存储。
- * @param {{ dataDir: string, now?: () => number }} opts
- */
-export async function createStateStore(opts) {
+/** 创建基于 state.json 的原子持久化存储。 */
+export async function createStateStore(opts: { dataDir: string; now?: () => number }) {
   const dataDir = opts.dataDir;
   const now = opts.now || (() => Date.now());
   const statePath = path.join(dataDir, 'state.json');
@@ -158,9 +243,9 @@ export async function createStateStore(opts) {
   let state = emptyState();
   try {
     const raw = await fs.readFile(statePath, 'utf8');
-    let parsed;
+    let parsed: StoredState | null;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(raw) as StoredState | null;
     } catch {
       parsed = null;
     }
@@ -199,14 +284,14 @@ export async function createStateStore(opts) {
       state = emptyState();
     }
   } catch (err) {
-    if (err?.code !== 'ENOENT') {
+    if (errorInfo(err).code !== 'ENOENT') {
       state = emptyState();
     }
   }
 
   // 串行化落盘队列；单次写盘失败只向当次调用抛错，不污染后续写盘链
-  let saveChain = Promise.resolve();
-  function persist() {
+  let saveChain: Promise<void> = Promise.resolve();
+  function persist(): Promise<void> {
     const snapshot = JSON.stringify(state, null, 2) + '\n';
     const writePromise = saveChain
       .catch(() => {})
@@ -232,17 +317,17 @@ export async function createStateStore(opts) {
       return state;
     },
 
-    getTarget(id) {
+    getTarget(id: string) {
       return state.targets.find((t) => t.id === id) || null;
     },
 
-    async addTarget({ name, url }) {
+    async addTarget({ name, url }: { name?: unknown; url?: unknown }) {
       const cleanUrl = normalizeUrl(url);
       const cleanName = String(name || '').trim() || new URL(cleanUrl).hostname;
       if (cleanName.length > 80) {
         throw new Error('名称不能超过 80 个字符');
       }
-      const target = {
+      const target: Target = {
         id: crypto.randomUUID(),
         name: cleanName,
         url: cleanUrl,
@@ -259,7 +344,7 @@ export async function createStateStore(opts) {
       return target;
     },
 
-    async removeTarget(id) {
+    async removeTarget(id: string) {
       const idx = state.targets.findIndex((t) => t.id === id);
       if (idx < 0) return false;
       state.targets.splice(idx, 1);
@@ -267,7 +352,7 @@ export async function createStateStore(opts) {
       return true;
     },
 
-    async recordCheck(id, entry) {
+    async recordCheck(id: string, entry: Partial<CheckRecord>) {
       const target = state.targets.find((t) => t.id === id);
       if (!target) return null;
       const at = typeof entry.at === 'number' && Number.isFinite(entry.at) ? entry.at : now();
@@ -307,7 +392,7 @@ export async function createStateStore(opts) {
       return target;
     },
 
-    async updateSettings({ agentName }) {
+    async updateSettings({ agentName }: { agentName?: unknown }) {
       const clean = String(agentName || '').trim();
       if (clean.length > 120) {
         throw new Error('agent 名称不能超过 120 个字符');
@@ -317,10 +402,10 @@ export async function createStateStore(opts) {
       return { ...state.settings };
     },
 
-    async updateInvestigation(id, patch) {
+    async updateInvestigation(id: string, patch: Partial<Investigation>) {
       const target = state.targets.find((t) => t.id === id);
       if (!target) return null;
-      const prev = target.investigation || {
+      const prev: Investigation = target.investigation || {
         conversationId: '',
         agentName: '',
         status: 'idle',

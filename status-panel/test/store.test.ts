@@ -10,7 +10,7 @@ import {
   BUCKET_MS,
   HISTORY_MAX_BUCKETS,
   HISTORY_MAX_AGE_MS,
-} from '../store.mjs';
+} from '../src/store.ts';
 
 async function makeTempDir() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'status-panel-store-test-'));
@@ -117,7 +117,7 @@ test('store: persist() 单次写盘失败后队列自动恢复，后续写入正
     await fs.mkdir(dir, { recursive: true });
     await store.addTarget({ name: '恢复项', url: 'https://ok.example' });
     const raw = await fs.readFile(path.join(dir, 'state.json'), 'utf8');
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as { targets: { name: string }[] };
     assert.ok(parsed.targets.some((t) => t.name === '恢复项'));
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
@@ -142,6 +142,7 @@ test('store: toPublicState 访客视图仅保留 origin + pathname，剥离凭�
 
     const pub = toPublicState(store.getState(), { visitor: true });
     assert.equal(pub.targets[0].url, 'https://api.example.com:8443/v1/health');
+    assert.ok(pub.targets[0].lastCheck);
     assert.equal(pub.targets[0].lastCheck.error, undefined);
     assert.equal(pub.settings, undefined);
     assert.equal(pub.targets[0].investigation, undefined);
