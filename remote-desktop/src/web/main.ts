@@ -180,12 +180,14 @@ for (const [opener, popup] of popups) {
     opener.setAttribute('aria-expanded', 'true');
     popup.querySelector<HTMLElement>('[data-first]')!.focus();
   });
-  popup.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    closePopups();
-    opener.focus();
-  });
 }
+// 听整个页面：Safari 里点了复选框或按钮，焦点并不在浮层里。画面里的 Esc 归远端，noVNC 不让它冒上来。
+document.addEventListener('keydown', ({ key }) => {
+  const shown = popups.find(([, popup]) => !popup.hidden);
+  if (key !== 'Escape' || !shown) return;
+  closePopups();
+  shown[0].focus();
+});
 document.addEventListener('pointerdown', ({ target }) => {
   const at = target as Node;
   if (!popups.some(([opener, popup]) => opener.contains(at) || popup.contains(at))) closePopups();
