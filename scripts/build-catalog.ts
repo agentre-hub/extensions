@@ -2,24 +2,105 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { parsePluginUI, scanSkillNames } from './ui-spec.mjs';
+import { errorInfo } from '../lib/errors.ts';
+import { EXTENSION_NS } from './manifest.ts';
+import type { AppDoc, ConfigDoc, IndexDoc, IndexItem, McpDoc, PluginDoc } from './manifest.ts';
+import { parsePluginUI, scanSkillNames } from './ui-spec.ts';
+import type { UIManifest } from './ui-spec.ts';
 
 export const MAX_ICON_BYTES = 64 * 1024;
-const EXTENSION_NS = 'com.agentrehub';
 
-function sortedUnique(list) {
+interface ConfigItem {
+  key: string;
+  title?: string;
+  description?: string;
+  type?: string;
+  options?: string[];
+  secret?: boolean;
+  required?: boolean;
+  default?: string;
+  header?: { name: string; prefix?: string };
+}
+
+interface ServerItem {
+  name: string;
+  type: string;
+  command?: string;
+  args?: string[];
+  url?: string;
+  env_keys?: string[];
+  header_keys?: string[];
+}
+
+interface PluginManifest {
+  servers?: ServerItem[];
+  config?: ConfigItem[];
+  events?: string[];
+  event_body?: boolean;
+  callbacks?: string[];
+  domains?: string[];
+  permissions?: string[];
+  display_name?: string;
+  publisher?: string;
+  categories?: string[];
+  homepage?: string;
+  placement?: string;
+  skills?: string[];
+  ui?: UIManifest;
+}
+
+interface CatalogEntry {
+  id: string;
+  name?: string;
+  description?: string;
+  version?: string;
+  icon?: string;
+  path?: string;
+  archive?: string;
+  sha256?: string;
+}
+
+export interface PluginEntry extends CatalogEntry {
+  kind: 'plugin';
+  display_name?: string;
+  publisher?: string;
+  homepage?: string;
+  categories?: string[];
+  manifest?: PluginManifest;
+}
+
+export interface AppEntry extends CatalogEntry {
+  kind: 'app';
+  app_kind?: string;
+  run?: string[];
+  entry?: string;
+  autostart?: boolean;
+  config?: ConfigItem[];
+  uses_agents?: boolean;
+  visitor_aware?: boolean;
+}
+
+export interface Catalog {
+  plugins: PluginEntry[];
+  apps: AppEntry[];
+}
+
+async function readJson<T>(file: string): Promise<T> {
+  return JSON.parse(await fs.readFile(file, 'utf8')) as T;
+}
+
+function sortedUnique(list: string[] | undefined): string[] {
   if (!Array.isArray(list) || list.length === 0) return [];
   return [...new Set(list.filter((s) => typeof s === 'string'))].sort();
 }
 
-function sortedKeys(obj) {
+function sortedKeys(obj: object | undefined): string[] {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return [];
   return Object.keys(obj).sort();
 }
 
-function setIfNonEmpty(target, key, val) {
+function setIfNonEmpty<T, K extends keyof T>(target: T, key: K, val: T[K] | undefined | null): void {
   if (val === undefined || val === null) return;
   if (typeof val === 'string' && val === '') return;
   if (typeof val === 'boolean' && !val) return;
@@ -27,12 +108,8 @@ function setIfNonEmpty(target, key, val) {
   target[key] = val;
 }
 
-/**
- * 读取目录内的 .svg/.png 图标并编码为 data URI（上限 64 KiB）。
- * @param {string} dir
- * @param {string} relPath
- */
-export async function loadIconDataUri(dir, relPath) {
+/** 读取目录内的 .svg/.png 图标并编码为 data URI（上限 64 KiB）。 */
+export async function loadIconDataUri(dir: string, relPath: string): Promise<string> {
   if (!relPath) return '';
   const ext = path.extname(relPath).toLowerCase();
   const mime = ext === '.svg' ? 'image/svg+xml' : (ext === '.png' ? 'image/png' : '');
@@ -51,16 +128,13 @@ export async function loadIconDataUri(dir, relPath) {
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
 
-/**
- * 把 config 对象按作者声明顺序规范化为 syncwire.PluginConfigItem 数组。
- * @param {Record<string, any> | undefined} rawConfig
- */
-export function normalizeConfig(rawConfig) {
+/** 把 config 对象按作者声明顺序规范化为 syncwire.PluginConfigItem 数组。 */
+export function normalizeConfig(rawConfig: ConfigDoc | undefined): ConfigItem[] {
   if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) return [];
-  const out = [];
+  const out: ConfigItem[] = [];
   for (const [key, cf] of Object.entries(rawConfig)) {
     if (!cf || typeof cf !== 'object') continue;
-    const item = { key };
+    const item: ConfigItem = { key };
     setIfNonEmpty(item, 'title', cf.title);
     setIfNonEmpty(item, 'description', cf.description);
     setIfNonEmpty(item, 'type', cf.type || 'string');
@@ -71,7 +145,7 @@ export function normalizeConfig(rawConfig) {
     setIfNonEmpty(item, 'required', Boolean(cf.required));
     setIfNonEmpty(item, 'default', cf.default);
     if (cf.header && typeof cf.header === 'object' && cf.header.name) {
-      const header = { name: cf.header.name };
+      const header: ConfigItem['header'] = { name: cf.header.name };
       setIfNonEmpty(header, 'prefix', cf.header.prefix);
       item.header = header;
     }
@@ -80,14 +154,13 @@ export function normalizeConfig(rawConfig) {
   return out;
 }
 
-/**
- * 规范化单个插件清单（对应 Go pluginspec.Normalize）。
- * @param {any} pluginDoc
- * @param {any} mcpDoc
- * @param {string[]} skillNames
- * @param {any} [ui]
- */
-export function normalizePluginManifest(pluginDoc, mcpDoc, skillNames = [], ui = null) {
+/** 规范化单个插件清单（对应 Go pluginspec.Normalize）。 */
+export function normalizePluginManifest(
+  pluginDoc: PluginDoc,
+  mcpDoc: McpDoc | null,
+  skillNames: string[] = [],
+  ui: UIManifest | null = null,
+): PluginManifest {
   const ext = pluginDoc?.extensions?.[EXTENSION_NS] || {};
   const events = sortedUnique(ext.events);
   const callbacks = sortedUnique(ext.callbacks);
@@ -98,7 +171,7 @@ export function normalizePluginManifest(pluginDoc, mcpDoc, skillNames = [], ui =
     ? 'device'
     : (ext.placement || 'session');
 
-  const manifest = {};
+  const manifest: PluginManifest = {};
 
   const rawServers = mcpDoc?.mcpServers;
   if (rawServers && typeof rawServers === 'object') {
@@ -106,7 +179,7 @@ export function normalizePluginManifest(pluginDoc, mcpDoc, skillNames = [], ui =
     if (serverNames.length > 0) {
       manifest.servers = serverNames.map((name) => {
         const s = rawServers[name] || {};
-        const item = { name, type: s.type || '' };
+        const item: ServerItem = { name, type: s.type || '' };
         setIfNonEmpty(item, 'command', s.command);
         if (Array.isArray(s.args) && s.args.length > 0) item.args = [...s.args];
         setIfNonEmpty(item, 'url', s.url);
@@ -138,25 +211,25 @@ export function normalizePluginManifest(pluginDoc, mcpDoc, skillNames = [], ui =
   return manifest;
 }
 
-async function buildPluginEntry(rootDir, ie) {
-  const entry = { id: ie.id, kind: 'plugin' };
+async function buildPluginEntry(rootDir: string, ie: IndexItem): Promise<PluginEntry> {
+  const entry: PluginEntry = { id: ie.id, kind: 'plugin' };
   if (!ie.path) {
     setIfNonEmpty(entry, 'archive', ie.archive);
     setIfNonEmpty(entry, 'sha256', ie.sha256 ? String(ie.sha256).toLowerCase() : '');
     return entry;
   }
   const dir = path.join(rootDir, ie.path);
-  const pluginDoc = JSON.parse(await fs.readFile(path.join(dir, 'plugin.json'), 'utf8'));
-  let mcpDoc = null;
+  const pluginDoc = await readJson<PluginDoc>(path.join(dir, 'plugin.json'));
+  let mcpDoc: McpDoc | null = null;
   try {
-    mcpDoc = JSON.parse(await fs.readFile(path.join(dir, 'mcp.json'), 'utf8'));
+    mcpDoc = await readJson<McpDoc>(path.join(dir, 'mcp.json'));
   } catch (err) {
-    if (err?.code !== 'ENOENT') throw err;
+    if (errorInfo(err).code !== 'ENOENT') throw err;
   }
   const skillNames = await scanSkillNames(dir);
   const ext = pluginDoc?.extensions?.[EXTENSION_NS] || {};
   const rawServers = mcpDoc?.mcpServers;
-  const hasServer = rawServers !== null && typeof rawServers === 'object'
+  const hasServer = rawServers !== undefined && rawServers !== null && typeof rawServers === 'object'
     && !Array.isArray(rawServers) && Object.keys(rawServers).length > 0;
   const { ui, errors: uiErrors } = await parsePluginUI(dir, ext.ui, { hasServer, skillNames });
   if (uiErrors.length > 0) {
@@ -178,15 +251,15 @@ async function buildPluginEntry(rootDir, ie) {
   return entry;
 }
 
-async function buildAppEntry(rootDir, ie) {
-  const entry = { id: ie.id, kind: 'app' };
+async function buildAppEntry(rootDir: string, ie: IndexItem): Promise<AppEntry> {
+  const entry: AppEntry = { id: ie.id, kind: 'app' };
   if (!ie.path) {
     setIfNonEmpty(entry, 'archive', ie.archive);
     setIfNonEmpty(entry, 'sha256', ie.sha256 ? String(ie.sha256).toLowerCase() : '');
     return entry;
   }
   const dir = path.join(rootDir, ie.path);
-  const appDoc = JSON.parse(await fs.readFile(path.join(dir, 'app.json'), 'utf8'));
+  const appDoc = await readJson<AppDoc>(path.join(dir, 'app.json'));
   const iconUri = appDoc.icon ? await loadIconDataUri(dir, appDoc.icon) : '';
   const entryPath = appDoc.kind === 'program' ? (appDoc.entry || '/') : (appDoc.entry || '');
   const config = normalizeConfig(appDoc.config);
@@ -206,34 +279,27 @@ async function buildAppEntry(rootDir, ie) {
   return entry;
 }
 
-/**
- * 构建完整的市场目录对象。
- * @param {string} rootDir
- */
-export async function buildCatalog(rootDir) {
-  const idx = JSON.parse(await fs.readFile(path.join(rootDir, 'index.json'), 'utf8'));
-  const plugins = [];
+/** 构建完整的市场目录对象。 */
+export async function buildCatalog(rootDir: string): Promise<Catalog> {
+  const idx = await readJson<IndexDoc>(path.join(rootDir, 'index.json'));
+  const plugins: PluginEntry[] = [];
   for (const ie of Array.isArray(idx.plugins) ? idx.plugins : []) {
     plugins.push(await buildPluginEntry(rootDir, ie));
   }
-  const apps = [];
+  const apps: AppEntry[] = [];
   for (const ie of Array.isArray(idx.apps) ? idx.apps : []) {
     apps.push(await buildAppEntry(rootDir, ie));
   }
   return { plugins, apps };
 }
 
-/**
- * 确定性格式化 catalog.json 文本。
- * @param {object} catalog
- */
-export function formatCatalog(catalog) {
+/** 确定性格式化 catalog.json 文本。 */
+export function formatCatalog(catalog: Catalog): string {
   return JSON.stringify(catalog, null, 2) + '\n';
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
-  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+if (import.meta.main) {
+  const rootDir = path.resolve(import.meta.dirname, '..');
   const catalog = await buildCatalog(rootDir);
   const outPath = path.join(rootDir, 'catalog.json');
   await fs.writeFile(outPath, formatCatalog(catalog), 'utf8');

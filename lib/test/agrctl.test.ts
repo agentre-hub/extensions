@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createAgrctl, AgrctlError } from '../agrctl.mjs';
+import { createAgrctl, AgrctlError } from '../agrctl.ts';
 
 async function setupFakeAgrctl() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fake-agrctl-'));
@@ -60,14 +60,14 @@ if (args[0] === 'send' && args.includes('--agent')) {
   return {
     dir,
     logFile,
-    env: (extra = {}) => ({
+    env: (extra: NodeJS.ProcessEnv = {}) => ({
       ...process.env,
       PATH: `${dir}:${process.env.PATH || ''}`,
       ...extra,
     }),
     async readCalls() {
       const raw = await fs.readFile(logFile, 'utf8');
-      return raw.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      return raw.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as string[]);
     },
     async cleanup() {
       await fs.rm(dir, { recursive: true, force: true });
@@ -86,6 +86,7 @@ test('agrctl 包装 bind / sendNew / sendSession / pending / answer 并传递精
 
     await ctl.sendSession({ session: 'conv-1', as: 'tg:42', text: '继续', steer: true });
     const pending = await ctl.pending({ session: 'conv-1', as: 'tg:42' });
+    assert.ok(Array.isArray(pending));
     assert.equal(pending[0].requestId, 'req-1');
 
     await ctl.answer({ session: 'conv-1', requestId: 'req-1', as: 'tg:42', allow: true });

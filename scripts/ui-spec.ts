@@ -5,6 +5,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { errorInfo } from '../lib/errors.ts';
+
 export const UI_FIELD = 'extensions.com.agentrehub.ui';
 export const UI_API_VERSION = 1;
 export const MAX_UI_ENTRY_BYTES = 1 << 20;
@@ -29,24 +31,47 @@ const HTML_ELEMENTS = new Set(`
   td template textarea tfoot th thead time title tr track tt u ul var video wbr xmp
 `.split(/\s+/).filter(Boolean));
 
-function compareStrings(a, b) {
+/** 界面清单里的一个文件。 */
+export interface UIFile {
+  path: string;
+  sha256: string;
+  size: number;
+}
+
+export interface UIClaim {
+  placement: 'tag' | 'fence';
+  name: string;
+}
+
+/** 规范化后的界面清单，字段与 Go 的 PluginManifestUI 一致。 */
+export interface UIManifest {
+  api: number;
+  entry: UIFile;
+  assets?: UIFile[];
+  claims?: UIClaim[];
+  actions?: string[];
+  domains?: string[];
+  unsupported_placements?: string[];
+}
+
+function compareStrings(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
 }
 
-function sortedUnique(list) {
+function sortedUnique(list: string[]): string[] {
   if (!Array.isArray(list) || list.length === 0) return [];
   return [...new Set(list)].sort(compareStrings);
 }
 
-function isPlainObject(value) {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function addError(errors, field, message) {
+function addError(errors: string[], field: string, message: string): void {
   errors.push(`${UI_FIELD}${field ? `.${field}` : ''}: ${message}`);
 }
 
-function cleanRelativePath(rel) {
+function cleanRelativePath(rel: string): { path: string; error?: undefined } | { error: string } {
   if (rel === '') return { path: '' };
   if (path.isAbsolute(rel) || rel.startsWith('/') || rel.startsWith('\\') || /^[A-Za-z]:/.test(rel)) {
     return { error: 'escape' };
@@ -62,25 +87,31 @@ function cleanRelativePath(rel) {
   return { path: cleaned };
 }
 
-function isWithinRoot(root, target) {
+function isWithinRoot(root: string, target: string): boolean {
   if (target === root) return true;
   const prefix = root.endsWith(path.sep) ? root : root + path.sep;
   return target.startsWith(prefix);
 }
 
-function goExt(rel) {
+function goExt(rel: string): string {
   const base = rel.slice(rel.lastIndexOf('/') + 1);
   const idx = base.lastIndexOf('.');
   return idx < 0 ? '' : base.slice(idx);
 }
 
-async function describeUIFile(rootReal, rel, field, maxBytes, errors) {
+async function describeUIFile(
+  rootReal: string,
+  rel: string,
+  field: string,
+  maxBytes: number,
+  errors: string[],
+): Promise<UIFile | null> {
   if (rel === '') {
     addError(errors, field, '缺少必填字段');
     return null;
   }
   const checked = cleanRelativePath(rel);
-  if (checked.error) {
+  if (checked.error !== undefined) {
     addError(errors, field, `路径不允许越界 (${rel})`);
     return null;
   }
@@ -94,7 +125,7 @@ async function describeUIFile(rootReal, rel, field, maxBytes, errors) {
       return null;
     }
   } catch (err) {
-    if (err?.code === 'ENOENT') {
+    if (errorInfo(err).code === 'ENOENT') {
       try {
         const linfo = await fs.lstat(full);
         if (linfo.isSymbolicLink()) {
@@ -108,13 +139,13 @@ async function describeUIFile(rootReal, rel, field, maxBytes, errors) {
           }
         }
       } catch (lerr) {
-        if (lerr?.code !== 'ENOENT') {
-          addError(errors, field, `无法读取路径 (${rel}): ${lerr.message}`);
+        if (errorInfo(lerr).code !== 'ENOENT') {
+          addError(errors, field, `无法读取路径 (${rel}): ${errorInfo(lerr).message}`);
           return null;
         }
       }
     } else {
-      addError(errors, field, `无法读取路径 (${rel}): ${err.message}`);
+      addError(errors, field, `无法读取路径 (${rel}): ${errorInfo(err).message}`);
       return null;
     }
   }
@@ -123,10 +154,10 @@ async function describeUIFile(rootReal, rel, field, maxBytes, errors) {
   try {
     st = await fs.stat(full);
   } catch (err) {
-    if (err?.code === 'ENOENT') {
+    if (errorInfo(err).code === 'ENOENT') {
       addError(errors, field, `文件不存在 (${rel})`);
     } else {
-      addError(errors, field, `无法读取文件 (${rel}): ${err.message}`);
+      addError(errors, field, `无法读取文件 (${rel}): ${errorInfo(err).message}`);
     }
     return null;
   }
@@ -143,7 +174,7 @@ async function describeUIFile(rootReal, rel, field, maxBytes, errors) {
   try {
     data = await fs.readFile(full);
   } catch (err) {
-    addError(errors, field, `无法读取文件 (${rel}): ${err.message}`);
+    addError(errors, field, `无法读取文件 (${rel}): ${errorInfo(err).message}`);
     return null;
   }
   if (data.length > maxBytes) {
@@ -157,8 +188,7 @@ async function describeUIFile(rootReal, rel, field, maxBytes, errors) {
   };
 }
 
-function validateDomainEntry(entry) {
-  if (typeof entry !== 'string') return { error: 'invalid' };
+function validateDomainEntry(entry: string): { origin: string; error?: undefined } | { error: string } {
   if (entry === '' || entry.trim() !== entry) return { error: 'invalid' };
   if (/[*?#@ \t\r\n]/.test(entry)) return { error: 'invalid' };
 
@@ -202,13 +232,13 @@ function validateDomainEntry(entry) {
 }
 
 /** 一项接管里的 requiredBySkills：教 agent 写这项内容的技能，都要是插件自带的。 */
-function checkRequiredBySkills(names, field, skillNames, errors) {
+function checkRequiredBySkills(names: unknown, field: string, skillNames: string[], errors: string[]): void {
   if (names === undefined || names === null) return;
   if (!Array.isArray(names)) {
     addError(errors, field, '必须为字符串数组');
     return;
   }
-  names.forEach((raw, i) => {
+  names.forEach((raw: unknown, i) => {
     const name = raw ?? '';
     if (typeof name !== 'string') {
       addError(errors, `${field}[${i}]`, `类型不正确 (${typeof name})`);
@@ -220,12 +250,15 @@ function checkRequiredBySkills(names, field, skillNames, errors) {
 
 /**
  * 解析并校验插件的界面部分。没有这一节时返回 ui: null。
- * @param {string} dir 插件目录
- * @param {any} rawUI plugin.json 中的 extensions.com.agentrehub.ui
- * @param {{ hasServer?: boolean, skillNames?: string[] }} [opts]
+ * @param dir 插件目录
+ * @param rawUI plugin.json 中的 extensions.com.agentrehub.ui
  */
-export async function parsePluginUI(dir, rawUI, opts = {}) {
-  const errors = [];
+export async function parsePluginUI(
+  dir: string,
+  rawUI: unknown,
+  opts: { hasServer?: boolean; skillNames?: string[] } = {},
+): Promise<{ ui: UIManifest | null; errors: string[] }> {
+  const errors: string[] = [];
   if (rawUI === undefined || rawUI === null) {
     return { ui: null, errors };
   }
@@ -238,7 +271,7 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   try {
     rootReal = await fs.realpath(dir);
   } catch (err) {
-    addError(errors, '', `无法读取插件目录: ${err.message}`);
+    addError(errors, '', `无法读取插件目录: ${errorInfo(err).message}`);
     return { ui: null, errors };
   }
 
@@ -246,7 +279,7 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   const skillNames = Array.isArray(opts.skillNames) ? opts.skillNames : [];
 
   // api：接口版本必须是正整数。
-  let api = null;
+  let api: number | null = null;
   const rawApi = rawUI.api;
   if (rawApi === undefined || rawApi === null) {
     addError(errors, 'api', '缺少必填字段');
@@ -260,7 +293,7 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   const apiSupported = api !== null && api <= UI_API_VERSION;
 
   // entry
-  let entryInfo = null;
+  let entryInfo: UIFile | null = null;
   const rawEntry = rawUI.entry;
   if (rawEntry === undefined || rawEntry === null) {
     addError(errors, 'entry', '缺少必填字段');
@@ -280,7 +313,7 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   }
 
   // assets
-  const assets = [];
+  const assets: UIFile[] = [];
   const rawAssets = rawUI.assets;
   if (rawAssets !== undefined && rawAssets !== null) {
     if (!Array.isArray(rawAssets)) {
@@ -291,7 +324,7 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
       let totalReported = false;
       for (let i = 0; i < rawAssets.length; i++) {
         const field = `assets[${i}]`;
-        const rawAsset = rawAssets[i];
+        const rawAsset: unknown = rawAssets[i];
         let rel;
         if (rawAsset === null || rawAsset === undefined) {
           rel = '';
@@ -323,8 +356,8 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   }
 
   // claims
-  const claims = [];
-  const unsupported = [];
+  const claims: UIClaim[] = [];
+  const unsupported: string[] = [];
   const rawClaims = rawUI.claims;
   if (rawClaims === undefined || rawClaims === null) {
     addError(errors, 'claims', '缺少必填字段');
@@ -335,7 +368,7 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   } else {
     for (let i = 0; i < rawClaims.length; i++) {
       const field = `claims[${i}]`;
-      const raw = rawClaims[i];
+      const raw: unknown = rawClaims[i];
       if (raw === null) {
         addError(errors, `${field}.placement`, '缺少必填字段');
         continue;
@@ -394,14 +427,14 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   }
 
   // actions
-  let actions = [];
+  let actions: string[] = [];
   const rawActions = rawUI.actions;
   if (rawActions !== undefined && rawActions !== null) {
     if (!Array.isArray(rawActions)) {
       addError(errors, 'actions', '必须为字符串数组');
     } else {
       for (let i = 0; i < rawActions.length; i++) {
-        const rawAction = rawActions[i];
+        const rawAction: unknown = rawActions[i];
         let action;
         if (rawAction === null || rawAction === undefined) {
           action = '';
@@ -425,21 +458,21 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   }
 
   // domains
-  const domains = [];
+  const domains: string[] = [];
   const rawDomains = rawUI.domains;
   if (rawDomains !== undefined && rawDomains !== null) {
     if (!Array.isArray(rawDomains)) {
       addError(errors, 'domains', '必须为字符串数组');
     } else {
       for (let i = 0; i < rawDomains.length; i++) {
-        const rawDomain = rawDomains[i];
+        const rawDomain: unknown = rawDomains[i];
         if (rawDomain !== null && rawDomain !== undefined && typeof rawDomain !== 'string') {
           addError(errors, `domains[${i}]`, `类型不正确 (${typeof rawDomain})`);
           continue;
         }
         const entry = rawDomain === null || rawDomain === undefined ? '' : rawDomain;
         const result = validateDomainEntry(entry);
-        if (result.error) {
+        if (result.error !== undefined) {
           addError(errors, `domains[${i}]`, `域名不合法 (${entry})`);
           continue;
         }
@@ -449,11 +482,11 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
   }
   const normalizedDomains = sortedUnique(domains);
 
-  if (errors.length > 0) {
+  if (errors.length > 0 || api === null || entryInfo === null) {
     return { ui: null, errors };
   }
 
-  const ui = { api, entry: entryInfo };
+  const ui: UIManifest = { api, entry: entryInfo };
   if (assets.length > 0) ui.assets = assets;
   if (claims.length > 0) ui.claims = claims;
   if (actions.length > 0) ui.actions = actions;
@@ -464,9 +497,8 @@ export async function parsePluginUI(dir, rawUI, opts = {}) {
 
 /**
  * 扫描插件目录下的技能名称（skills/<name>/SKILL.md）。
- * @param {string} dir
  */
-export async function scanSkillNames(dir) {
+export async function scanSkillNames(dir: string): Promise<string[]> {
   const skillsDir = path.join(dir, 'skills');
   let entries;
   try {
@@ -474,7 +506,7 @@ export async function scanSkillNames(dir) {
   } catch {
     return [];
   }
-  const names = [];
+  const names: string[] = [];
   for (const entry of entries) {
     const subDir = path.join(skillsDir, entry.name);
     let isDir = entry.isDirectory();

@@ -5,13 +5,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildCatalog, formatCatalog } from '../build-catalog.mjs';
-import { checkRepo } from '../check.mjs';
+import { buildCatalog, formatCatalog } from '../build-catalog.ts';
+import { checkRepo } from '../check.ts';
 
-const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
-function baseUI(overrides = {}) {
-  const ui = {
+function baseUI(overrides: Record<string, unknown> = {}) {
+  const ui: Record<string, unknown> = {
     api: 1,
     entry: 'ui/index.html',
     claims: [{ placement: 'tag', name: 'quill' }],
@@ -23,7 +23,14 @@ function baseUI(overrides = {}) {
   return ui;
 }
 
-async function makeUIRepo(ui, { pluginExtra = {}, files = {}, skills = [], mcp = undefined, catalog = true } = {}) {
+interface UIRepoOptions {
+  files?: Record<string, string>;
+  skills?: string[];
+  mcp?: Record<string, object>;
+  catalog?: boolean;
+}
+
+async function makeUIRepo(ui: unknown, { files = {}, skills = [], mcp, catalog = true }: UIRepoOptions = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'agentre-ui-check-'));
   const pdir = path.join(dir, 'quill');
   await fs.mkdir(path.join(pdir, 'ui'), { recursive: true });
@@ -41,11 +48,9 @@ async function makeUIRepo(ui, { pluginExtra = {}, files = {}, skills = [], mcp =
     await fs.mkdir(path.join(pdir, 'skills', name), { recursive: true });
     await fs.writeFile(path.join(pdir, 'skills', name, 'SKILL.md'), `---\ndescription: ${name}\n---\n`, 'utf8');
   }
-  const ext = { ...pluginExtra };
-  if (ui !== undefined) ext.ui = ui;
   await fs.writeFile(
     path.join(pdir, 'plugin.json'),
-    JSON.stringify({ name: 'quill', version: '1.0.0', extensions: { 'com.agentrehub': ext } }, null, 2),
+    JSON.stringify({ name: 'quill', version: '1.0.0', extensions: { 'com.agentrehub': { ui } } }, null, 2),
     'utf8',
   );
   if (mcp !== undefined) {
@@ -65,7 +70,7 @@ async function makeUIRepo(ui, { pluginExtra = {}, files = {}, skills = [], mcp =
   return dir;
 }
 
-async function withRepo(opts, fn) {
+async function withRepo<T>(opts: UIRepoOptions & { ui: unknown }, fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await makeUIRepo(opts.ui, opts);
   try {
     return await fn(dir);
@@ -73,8 +78,6 @@ async function withRepo(opts, fn) {
     await fs.rm(dir, { recursive: true, force: true });
   }
 }
-
-const check = (dir) => checkRepo(dir, { libTargets: {} });
 
 test('buildCatalog: UI 插件带规范化后的界面清单，只供界面的插件也合法', async () => {
   const entryHtml = '<!doctype html><p>quill</p>';
@@ -97,10 +100,10 @@ test('buildCatalog: UI 插件带规范化后的界面清单，只供界面的插
     const cat = await buildCatalog(dir);
     assert.equal(cat.plugins.length, 1);
     const p = cat.plugins[0];
-    assert.equal(p.manifest.placement, 'session');
-    assert.equal(p.manifest.servers, undefined);
-    assert.deepEqual(p.manifest.skills, ['draw']);
-    assert.deepEqual(p.manifest.ui, {
+    assert.equal(p.manifest?.placement, 'session');
+    assert.equal(p.manifest?.servers, undefined);
+    assert.deepEqual(p.manifest?.skills, ['draw']);
+    assert.deepEqual(p.manifest?.ui, {
       api: 1,
       entry: { path: 'ui/index.html', sha256: sha256(entryHtml), size: Buffer.byteLength(entryHtml) },
       assets: [
@@ -115,7 +118,7 @@ test('buildCatalog: UI 插件带规范化后的界面清单，只供界面的插
       domains: ['https://api.example.com:8443', 'https://tiles.example.com'],
       unsupported_placements: ['sidebar'],
     });
-    const res = await check(dir);
+    const res = await checkRepo(dir);
     assert.equal(res.ok, true, res.errors.join('\n'));
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
@@ -123,7 +126,7 @@ test('buildCatalog: UI 插件带规范化后的界面清单，只供界面的插
 });
 
 test('checkRepo: 接受只有界面的插件、带服务的调用动作与依赖界面的技能', async () => {
-  let res = await withRepo({ ui: baseUI() }, (dir) => check(dir));
+  let res = await withRepo({ ui: baseUI() }, checkRepo);
   assert.equal(res.ok, true, res.errors.join('\n'));
 
   res = await withRepo(
@@ -135,7 +138,7 @@ test('checkRepo: 接受只有界面的插件、带服务的调用动作与依赖
       skills: ['draw', 'count'],
       mcp: { main: { type: 'http', url: 'https://api.example.com/mcp' } },
     },
-    (dir) => check(dir),
+    checkRepo,
   );
   assert.equal(res.ok, true, res.errors.join('\n'));
 });
@@ -151,32 +154,32 @@ test('checkRepo: 不认识的接管位置忽略，接口版本更高时接受新
         ],
       }),
     },
-    (dir) => check(dir),
+    checkRepo,
   );
   assert.equal(res.ok, true, res.errors.join('\n'));
 
-  res = await withRepo({ ui: baseUI({ api: 2, actions: ['teleport', 'message'] }) }, (dir) => check(dir));
+  res = await withRepo({ ui: baseUI({ api: 2, actions: ['teleport', 'message'] }) }, checkRepo);
   assert.equal(res.ok, true, res.errors.join('\n'));
 
   res = await withRepo(
     { ui: baseUI({ api: 2, entry: 'ui/none.html' }), catalog: false },
-    (dir) => check(dir),
+    checkRepo,
   );
   assert.equal(res.ok, false);
   assert.match(res.errors.join('\n'), /none\.html/);
 
   res = await withRepo(
     { ui: baseUI({ api: 2, actions: ['call'] }), catalog: false },
-    (dir) => check(dir),
+    checkRepo,
   );
   assert.equal(res.ok, false);
   assert.match(res.errors.join('\n'), /call/);
 });
 
 test('checkRepo: 非法界面声明的每一项都按名目拒绝', async () => {
-  const claim = (placement, name) => ({ placement, name });
-  const claims = (items) => ({ claims: items });
-  const cases = [
+  const claim = (placement: string, name: string) => ({ placement, name });
+  const claims = (items: object[]) => ({ claims: items });
+  const cases: [string, Record<string, unknown>, RegExp][] = [
     ['缺少 api', { api: undefined }, /\.api/],
     ['api 小于一', { api: 0 }, /\.api/],
     ['api 非整数', { api: 1.5 }, /\.api/],
@@ -212,7 +215,7 @@ test('checkRepo: 非法界面声明的每一项都按名目拒绝', async () => 
     ['没有服务却声明调用动作', { actions: ['call'] }, /\.actions/],
   ];
   for (const [name, overrides, pattern] of cases) {
-    const res = await withRepo({ ui: baseUI(overrides), catalog: false }, (dir) => check(dir));
+    const res = await withRepo({ ui: baseUI(overrides), catalog: false }, checkRepo);
     assert.equal(res.ok, false, `${name} 应被拒绝`);
     const text = res.errors.join('\n');
     assert.match(text, pattern, `${name}: ${text}`);
@@ -238,21 +241,27 @@ test('checkRepo: 名称与路径规范化后可用的边界写法通过', async 
       },
     },
     async (dir) => {
-      const res = await check(dir);
+      const res = await checkRepo(dir);
       const cat = await buildCatalog(dir);
-      return { res, ui: cat.plugins[0].manifest.ui };
+      return { res, ui: cat.plugins[0].manifest?.ui };
     },
   );
   assert.equal(res.res.ok, true, res.res.errors.join('\n'));
-  assert.deepEqual(res.ui.assets.map((x) => x.path), ['ui/a.css', 'ui/engine.js']);
-  assert.deepEqual(res.ui.claims.map((x) => `${x.placement}:${x.name}`), [
+  assert.deepEqual(res.ui?.assets?.map((x) => x.path), ['ui/a.css', 'ui/engine.js']);
+  assert.deepEqual(res.ui?.claims?.map((x) => `${x.placement}:${x.name}`), [
     `fence:c++`, `fence:table`, `tag:${longest}`, `tag:z`,
   ]);
-  assert.deepEqual(res.ui.domains, ['https://api.example.com:8443', 'https://ok.example.com']);
+  assert.deepEqual(res.ui?.domains, ['https://api.example.com:8443', 'https://ok.example.com']);
 });
 
 test('checkRepo: 界面文件大小上限恰好收下、多一个字节拒绝', async () => {
-  const cases = [
+  const cases: {
+    name: string;
+    entrySize?: number;
+    assets: { name: string; size: number }[];
+    ok: boolean;
+    pattern?: RegExp;
+  }[] = [
     { name: '入口等于上限', entrySize: 1 << 20, assets: [], ok: true },
     { name: '入口超过上限', entrySize: (1 << 20) + 1, assets: [], ok: false, pattern: /\.entry/ },
     { name: '附带文件等于上限', assets: [{ name: 'a.bin', size: 10 << 20 }], ok: true },
@@ -262,7 +271,7 @@ test('checkRepo: 界面文件大小上限恰好收下、多一个字节拒绝', 
   ];
   for (const c of cases) {
     const dir = await makeUIRepo(baseUI({
-      assets: (c.assets || []).map((a) => a.name),
+      assets: c.assets.map((a) => a.name),
     }), { catalog: false });
     try {
       if (c.entrySize !== undefined) {
@@ -270,7 +279,7 @@ test('checkRepo: 界面文件大小上限恰好收下、多一个字节拒绝', 
         await fs.writeFile(f, '');
         await fs.truncate(f, c.entrySize);
       }
-      for (const a of c.assets || []) {
+      for (const a of c.assets) {
         const f = path.join(dir, 'quill', a.name);
         await fs.mkdir(path.dirname(f), { recursive: true });
         await fs.writeFile(f, '');
@@ -279,9 +288,9 @@ test('checkRepo: 界面文件大小上限恰好收下、多一个字节拒绝', 
       if (c.ok) {
         await fs.writeFile(path.join(dir, 'catalog.json'), formatCatalog(await buildCatalog(dir)), 'utf8');
       }
-      const res = await check(dir);
+      const res = await checkRepo(dir);
       assert.equal(res.ok, c.ok, `${c.name}: ${res.errors.join('\n')}`);
-      if (!c.ok) assert.match(res.errors.join('\n'), c.pattern);
+      if (c.pattern) assert.match(res.errors.join('\n'), c.pattern);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
@@ -297,11 +306,11 @@ test('checkRepo: 指向插件目录内的界面文件符号链接按其目标核
     await fs.unlink(path.join(dir, 'quill', 'linked.js'));
     await fs.symlink(path.join('ui', 'engine.js'), path.join(dir, 'quill', 'linked.js'));
     await fs.writeFile(path.join(dir, 'catalog.json'), formatCatalog(await buildCatalog(dir)), 'utf8');
-    const res = await check(dir);
+    const res = await checkRepo(dir);
     assert.equal(res.ok, true, res.errors.join('\n'));
     const cat = await buildCatalog(dir);
-    const asset = cat.plugins[0].manifest.ui.assets.find((a) => a.path === 'linked.js');
-    assert.equal(asset.sha256, sha256('export const engine = 1'));
+    const asset = cat.plugins[0].manifest?.ui?.assets?.find((a) => a.path === 'linked.js');
+    assert.equal(asset?.sha256, sha256('export const engine = 1'));
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
@@ -314,7 +323,7 @@ test('checkRepo: 界面文件的符号链接越出插件目录被拒', async () 
     const dir = await makeUIRepo(baseUI({ assets: ['linked.js'] }), { catalog: false });
     try {
       await fs.symlink(path.join(outside, 'secret.js'), path.join(dir, 'quill', 'linked.js'));
-      const res = await check(dir);
+      const res = await checkRepo(dir);
       assert.equal(res.ok, false);
       assert.match(res.errors.join('\n'), /符号链接|symlink|linked\.js/i);
 
@@ -328,23 +337,20 @@ test('checkRepo: 界面文件的符号链接越出插件目录被拒', async () 
   }
 });
 
-test('checkRepo: 带构建脚本的插件必须提交 mcp.json 引用的构建产物', async () => {
+test('checkRepo: 插件必须提交 mcp.json 引用的构建产物', async () => {
   const dir = await makeUIRepo(baseUI(), {
-    files: {
-      'package.json': JSON.stringify({ name: 'quill', scripts: { build: 'node build.mjs' } }),
-    },
     mcp: {
       main: { type: 'stdio', command: 'node', args: ['${PLUGIN_ROOT}/dist/server.mjs'] },
     },
   });
   try {
-    let res = await check(dir);
+    let res = await checkRepo(dir);
     assert.equal(res.ok, false);
-    assert.match(res.errors.join('\n'), /dist\/server\.mjs|构建产物/);
+    assert.match(res.errors.join('\n'), /dist\/server\.mjs/);
 
     await fs.mkdir(path.join(dir, 'quill', 'dist'), { recursive: true });
     await fs.writeFile(path.join(dir, 'quill', 'dist', 'server.mjs'), '// built\n', 'utf8');
-    res = await check(dir);
+    res = await checkRepo(dir);
     assert.equal(res.ok, true, res.errors.join('\n'));
   } finally {
     await fs.rm(dir, { recursive: true, force: true });

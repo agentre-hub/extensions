@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { markdownToTelegramHtml, markdownToFeishuCard } from '../markdown.mjs';
+import { markdownToTelegramHtml, markdownToFeishuCard } from '../markdown.ts';
 
 test('markdownToTelegramHtml 转换标题、粗体、斜体、行内代码、代码块、链接与列表并转义 HTML', () => {
   const md = [

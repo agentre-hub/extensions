@@ -1,12 +1,13 @@
-// 仓库校验脚本：按清单契约校验 index.json 中的全部插件与应用、符号链接、lib 副本同步与 catalog.json 新鲜度。
+// 仓库校验脚本：按清单契约校验 index.json 中的全部插件与应用、符号链接、清单指向的文件与 catalog.json 新鲜度。
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { checkSync, PLUGIN_LIB_FILES } from '../lib/sync.mjs';
-import { buildCatalog, formatCatalog, MAX_ICON_BYTES } from './build-catalog.mjs';
-import { parsePluginUI, scanSkillNames } from './ui-spec.mjs';
+import { errorInfo } from '../lib/errors.ts';
+import { buildCatalog, formatCatalog, MAX_ICON_BYTES } from './build-catalog.ts';
+import { EXTENSION_NS } from './manifest.ts';
+import type { AppDoc, ConfigDoc, IndexDoc, IndexItem, McpDoc, PluginDoc } from './manifest.ts';
+import { parsePluginUI, scanSkillNames } from './ui-spec.ts';
 
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const CONFIG_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -32,13 +33,13 @@ const RESERVED_CONFIG_KEYS = new Set([
 const RESERVED_PREFIXES = ['LD_', 'DYLD_', 'PLUGIN_', 'AGENTRE_'];
 const FORBIDDEN_HEADERS = new Set(['host', 'content-length', 'transfer-encoding', 'connection', 'cookie']);
 
-function isReservedConfigKey(key) {
+function isReservedConfigKey(key: string): boolean {
   const upper = key.toUpperCase();
   if (RESERVED_CONFIG_KEYS.has(upper)) return true;
   return RESERVED_PREFIXES.some((p) => upper.startsWith(p));
 }
 
-function validateRelativePath(rel, label, errors) {
+function validateRelativePath(rel: unknown, label: string, errors: string[]): rel is string {
   if (typeof rel !== 'string' || rel.trim() === '') {
     errors.push(`${label}: 路径不能为空`);
     return false;
@@ -55,22 +56,22 @@ function validateRelativePath(rel, label, errors) {
   return true;
 }
 
-async function checkNoSymlinks(dir, label, errors) {
-  let rootReal;
+async function checkNoSymlinks(dir: string, label: string, errors: string[]): Promise<void> {
+  let rootReal: string;
   try {
     rootReal = await fs.realpath(dir);
   } catch (err) {
-    errors.push(`${label}: 无法读取目录 ${dir}: ${err.message}`);
+    errors.push(`${label}: 无法读取目录 ${dir}: ${errorInfo(err).message}`);
     return;
   }
-  const isWithinRoot = (target) => target === rootReal || target.startsWith(rootReal + path.sep);
+  const isWithinRoot = (target: string) => target === rootReal || target.startsWith(rootReal + path.sep);
 
-  async function walk(current) {
-    let entries;
+  async function walk(current: string): Promise<void> {
+    let entries: string[];
     try {
       entries = await fs.readdir(current);
     } catch (err) {
-      errors.push(`${label}: 无法读取目录 ${current}: ${err.message}`);
+      errors.push(`${label}: 无法读取目录 ${current}: ${errorInfo(err).message}`);
       return;
     }
     for (const name of entries) {
@@ -85,7 +86,7 @@ async function checkNoSymlinks(dir, label, errors) {
           const resolved = await fs.realpath(full);
           if (!isWithinRoot(resolved)) escapes = true;
         } catch (err) {
-          if (err?.code === 'ENOENT') {
+          if (errorInfo(err).code === 'ENOENT') {
             try {
               const target = await fs.readlink(full);
               const candidate = path.isAbsolute(target)
@@ -112,7 +113,7 @@ async function checkNoSymlinks(dir, label, errors) {
   await walk(dir);
 }
 
-async function checkIcon(dir, relIcon, label, errors) {
+async function checkIcon(dir: string, relIcon: string | undefined, label: string, errors: string[]): Promise<void> {
   if (!relIcon) return;
   if (!validateRelativePath(relIcon, `${label}.icon`, errors)) return;
   const ext = path.extname(relIcon).toLowerCase();
@@ -140,7 +141,7 @@ async function checkIcon(dir, relIcon, label, errors) {
   }
 }
 
-function checkConfig(rawConfig, label, errors) {
+function checkConfig(rawConfig: ConfigDoc | null | undefined, label: string, errors: string[]): void {
   if (rawConfig === undefined || rawConfig === null) return;
   if (typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
     errors.push(`${label}.config: 必须为对象`);
@@ -181,7 +182,7 @@ function checkConfig(rawConfig, label, errors) {
   }
 }
 
-function checkAllowedPlaceholders(value, label, errors) {
+function checkAllowedPlaceholders(value: unknown, label: string, errors: string[]): void {
   if (typeof value !== 'string') return;
   for (const match of value.matchAll(VAR_RE)) {
     if (!ALLOWED_VARS.has(match[1])) {
@@ -190,21 +191,28 @@ function checkAllowedPlaceholders(value, label, errors) {
   }
 }
 
-async function checkMcpJson(dir, label, errors) {
+interface McpSummary {
+  hasStdio: boolean;
+  hasServer: boolean;
+  /** 各服务参数里以 ${PLUGIN_ROOT}/ 开头的文件，相对插件目录 */
+  rootFiles: string[];
+}
+
+async function checkMcpJson(dir: string, label: string, errors: string[]): Promise<McpSummary> {
   const mcpPath = path.join(dir, 'mcp.json');
-  let raw;
+  let raw: string;
   try {
     raw = await fs.readFile(mcpPath, 'utf8');
   } catch (err) {
-    if (err?.code === 'ENOENT') return { hasStdio: false, hasServer: false, rootFiles: [] };
-    errors.push(`${label}/mcp.json: 读取失败 (${err.message})`);
+    if (errorInfo(err).code === 'ENOENT') return { hasStdio: false, hasServer: false, rootFiles: [] };
+    errors.push(`${label}/mcp.json: 读取失败 (${errorInfo(err).message})`);
     return { hasStdio: false, hasServer: false, rootFiles: [] };
   }
-  let doc;
+  let doc: McpDoc | null;
   try {
-    doc = JSON.parse(raw);
+    doc = JSON.parse(raw) as McpDoc | null;
   } catch (err) {
-    errors.push(`${label}/mcp.json: JSON 解析失败 (${err.message})`);
+    errors.push(`${label}/mcp.json: JSON 解析失败 (${errorInfo(err).message})`);
     return { hasStdio: false, hasServer: false, rootFiles: [] };
   }
   if (!doc || typeof doc !== 'object' || !doc.mcpServers || typeof doc.mcpServers !== 'object' || Array.isArray(doc.mcpServers)) {
@@ -212,7 +220,7 @@ async function checkMcpJson(dir, label, errors) {
     return { hasStdio: false, hasServer: false, rootFiles: [] };
   }
   let hasStdio = false;
-  const rootFiles = [];
+  const rootFiles: string[] = [];
   const hasServer = Object.keys(doc.mcpServers).length > 0;
   for (const [name, srv] of Object.entries(doc.mcpServers)) {
     const prefix = `${label}/mcp.json mcpServers.${name}`;
@@ -220,7 +228,7 @@ async function checkMcpJson(dir, label, errors) {
       errors.push(`${prefix}: 必须为对象`);
       continue;
     }
-    if (!ALLOWED_SERVER_TYPES.has(srv.type)) {
+    if (srv.type === undefined || !ALLOWED_SERVER_TYPES.has(srv.type)) {
       errors.push(`${prefix}.type: 不支持的服务类型 (${srv.type})`);
       continue;
     }
@@ -239,7 +247,7 @@ async function checkMcpJson(dir, label, errors) {
         if (!Array.isArray(srv.args)) {
           errors.push(`${prefix}.args: 必须为字符串数组`);
         } else {
-          srv.args.forEach((arg, idx) => {
+          srv.args.forEach((arg: unknown, idx) => {
             checkAllowedPlaceholders(arg, `${prefix}.args[${idx}]`, errors);
             if (typeof arg === 'string' && arg.startsWith('${PLUGIN_ROOT}/') && !arg.includes('${', '${PLUGIN_ROOT}/'.length)) {
               rootFiles.push(arg.slice('${PLUGIN_ROOT}/'.length));
@@ -273,47 +281,38 @@ async function checkMcpJson(dir, label, errors) {
   return { hasStdio, hasServer, rootFiles };
 }
 
-async function checkBuildOutputs(dir, label, rootFiles, errors) {
-  if (rootFiles.length === 0) return;
-  let pkg;
-  try {
-    pkg = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
-  } catch (err) {
-    if (err?.code === 'ENOENT') return;
-    errors.push(`${label}/package.json: 读取或解析失败 (${err.message})`);
-    return;
-  }
-  if (typeof pkg?.scripts?.build !== 'string' || pkg.scripts.build.trim() === '') return;
-
-  for (const rel of rootFiles) {
-    if (!validateRelativePath(rel, `${label} 构建产物`, errors)) continue;
-    const full = path.resolve(dir, rel);
-    const relCheck = path.relative(path.resolve(dir), full);
-    if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
-      errors.push(`${label}: 构建产物路径越界 (${rel})`);
-      continue;
-    }
+/** 清单指向的文件必须已提交：安装后直接运行，不会再构建。 */
+async function checkReferencedFiles(dir: string, label: string, files: string[], errors: string[]): Promise<void> {
+  for (const rel of files) {
+    if (!validateRelativePath(rel, label, errors)) continue;
     try {
-      const st = await fs.lstat(full);
+      const st = await fs.lstat(path.resolve(dir, rel));
       if (st.isSymbolicLink() || !st.isFile()) {
-        errors.push(`${label}: 构建产物不是普通文件 (${rel})`);
+        errors.push(`${label}: 指向的不是普通文件 (${rel})`);
       }
     } catch {
-      errors.push(`${label}: 构建产物不存在 (${rel})`);
+      errors.push(`${label}: 指向的文件不存在 (${rel})，构建产物要先运行 pnpm build 并提交`);
     }
   }
 }
 
-async function checkPluginDir(rootDir, ie, errors) {
+/** 程序应用启动命令里的脚本文件；第一个词就是文件时是它自己，用 node 启动时是第一个非选项参数。 */
+function runFiles(run: string[]): string[] {
+  if (run[0].startsWith('./')) return [run[0]];
+  if (run[0] !== 'node') return [];
+  return run.slice(1).filter((arg) => !arg.startsWith('-')).slice(0, 1);
+}
+
+async function checkPluginDir(rootDir: string, ie: IndexItem & { path: string }, errors: string[]): Promise<void> {
   const dir = path.join(rootDir, ie.path);
   const label = `plugins/${ie.id}`;
   await checkNoSymlinks(dir, label, errors);
 
-  let doc;
+  let doc: PluginDoc;
   try {
-    doc = JSON.parse(await fs.readFile(path.join(dir, 'plugin.json'), 'utf8'));
+    doc = JSON.parse(await fs.readFile(path.join(dir, 'plugin.json'), 'utf8')) as PluginDoc;
   } catch (err) {
-    errors.push(`${label}/plugin.json: 读取或解析失败 (${err.message})`);
+    errors.push(`${label}/plugin.json: 读取或解析失败 (${errorInfo(err).message})`);
     return;
   }
 
@@ -324,7 +323,7 @@ async function checkPluginDir(rootDir, ie, errors) {
     errors.push(`${label}/plugin.json: 缺少必填字段 version`);
   }
 
-  const ext = doc.extensions?.['com.agentrehub'] || {};
+  const ext = doc.extensions?.[EXTENSION_NS] || {};
   if (ext.placement !== undefined && ext.placement !== '' && !ALLOWED_PLACEMENTS.has(ext.placement)) {
     errors.push(`${label}/plugin.json: placement 值非法 (${ext.placement})`);
   }
@@ -353,19 +352,19 @@ async function checkPluginDir(rootDir, ie, errors) {
     errors.push(`${label}/plugin.json: ${err}`);
   }
 
-  await checkBuildOutputs(dir, label, rootFiles, errors);
+  await checkReferencedFiles(dir, `${label}/mcp.json`, rootFiles, errors);
 }
 
-async function checkAppDir(rootDir, ie, errors) {
+async function checkAppDir(rootDir: string, ie: IndexItem & { path: string }, errors: string[]): Promise<void> {
   const dir = path.join(rootDir, ie.path);
   const label = `apps/${ie.id}`;
   await checkNoSymlinks(dir, label, errors);
 
-  let doc;
+  let doc: AppDoc;
   try {
-    doc = JSON.parse(await fs.readFile(path.join(dir, 'app.json'), 'utf8'));
+    doc = JSON.parse(await fs.readFile(path.join(dir, 'app.json'), 'utf8')) as AppDoc;
   } catch (err) {
-    errors.push(`${label}/app.json: 读取或解析失败 (${err.message})`);
+    errors.push(`${label}/app.json: 读取或解析失败 (${errorInfo(err).message})`);
     return;
   }
 
@@ -380,11 +379,13 @@ async function checkAppDir(rootDir, ie, errors) {
   if (typeof doc.version !== 'string' || doc.version.trim() === '') {
     errors.push(`${label}/app.json: 缺少必填字段 version`);
   }
-  if (!ALLOWED_APP_KINDS.has(doc.kind)) {
+  if (doc.kind === undefined || !ALLOWED_APP_KINDS.has(doc.kind)) {
     errors.push(`${label}/app.json: kind 必须为 program 或 web (${doc.kind})`);
   } else if (doc.kind === 'program') {
     if (!Array.isArray(doc.run) || doc.run.length === 0 || typeof doc.run[0] !== 'string' || doc.run[0].trim() === '') {
       errors.push(`${label}/app.json: program 应用必须提供非空 run 命令`);
+    } else {
+      await checkReferencedFiles(dir, `${label}/app.json run`, runFiles(doc.run.map(String)), errors);
     }
     if (doc.entry !== undefined && doc.entry !== '' && !String(doc.entry).startsWith('/')) {
       errors.push(`${label}/app.json: entry 必须以 / 开头 (${doc.entry})`);
@@ -408,13 +409,13 @@ async function checkAppDir(rootDir, ie, errors) {
   checkConfig(doc.config, `${label}/app.json`, errors);
 }
 
-function checkIndexSection(sectionName, list, errors) {
+function checkIndexSection(sectionName: string, list: IndexItem[] | undefined, errors: string[]): IndexItem[] {
   if (!Array.isArray(list)) {
     errors.push(`index.json.${sectionName}: 必须为数组`);
     return [];
   }
-  const seen = new Set();
-  const valid = [];
+  const seen = new Set<string>();
+  const valid: IndexItem[] = [];
   for (let i = 0; i < list.length; i++) {
     const item = list[i];
     const prefix = `index.json.${sectionName}[${i}]`;
@@ -441,7 +442,7 @@ function checkIndexSection(sectionName, list, errors) {
       if (!validateRelativePath(item.path, `${prefix}.path`, errors)) continue;
     } else {
       try {
-        const u = new URL(item.archive);
+        const u = new URL(String(item.archive));
         if (u.protocol !== 'https:') errors.push(`${prefix}.archive: 必须为 https 地址`);
       } catch {
         errors.push(`${prefix}.archive: URL 不合法`);
@@ -455,66 +456,35 @@ function checkIndexSection(sectionName, list, errors) {
   return valid;
 }
 
-/**
- * 校验整个仓库的清单、文件边界、lib 副本与 catalog.json 新鲜度。
- * @param {string} rootDir
- * @param {{ libTargets?: Record<string, string[]> }} [opts]
- */
-export async function checkRepo(rootDir, opts = {}) {
-  const errors = [];
+export interface CheckResult {
+  ok: boolean;
+  errors: string[];
+  counts: { plugins: number; apps: number };
+}
 
-  let idx;
+/** 校验整个仓库的清单、文件边界与 catalog.json 新鲜度。 */
+export async function checkRepo(rootDir: string): Promise<CheckResult> {
+  const errors: string[] = [];
+
+  let idx: IndexDoc;
   try {
-    idx = JSON.parse(await fs.readFile(path.join(rootDir, 'index.json'), 'utf8'));
+    idx = JSON.parse(await fs.readFile(path.join(rootDir, 'index.json'), 'utf8')) as IndexDoc;
   } catch (err) {
-    return { ok: false, errors: [`index.json 读取或解析失败：${err.message}`] };
+    return {
+      ok: false,
+      errors: [`index.json 读取或解析失败：${errorInfo(err).message}`],
+      counts: { plugins: 0, apps: 0 },
+    };
   }
 
   const plugins = checkIndexSection('plugins', idx.plugins, errors);
   const apps = checkIndexSection('apps', idx.apps, errors);
 
   for (const pe of plugins) {
-    if (pe.path) await checkPluginDir(rootDir, pe, errors);
+    if (pe.path) await checkPluginDir(rootDir, { ...pe, path: pe.path }, errors);
   }
   for (const ae of apps) {
-    if (ae.path) await checkAppDir(rootDir, ae, errors);
-  }
-
-  // 检查公共 lib 副本是否与根 lib/ 完全一致（覆盖 sync.mjs 声明及各插件目录自带的 lib/ 副本）
-  const libTargets = opts.libTargets || PLUGIN_LIB_FILES;
-  const diffs = new Set(await checkSync(rootDir, libTargets));
-  const rootLibDir = path.join(rootDir, 'lib');
-  let rootLibFiles = new Set();
-  try {
-    rootLibFiles = new Set(await fs.readdir(rootLibDir));
-  } catch {
-    // 临时测试目录可能无额外 lib 文件
-  }
-  for (const ie of [...plugins, ...apps]) {
-    if (!ie.path) continue;
-    const subLibDir = path.join(rootDir, ie.path, 'lib');
-    let subFiles;
-    try {
-      subFiles = await fs.readdir(subLibDir);
-    } catch {
-      continue;
-    }
-    for (const file of subFiles) {
-      if (!rootLibFiles.has(file)) continue;
-      const rel = `${ie.path}/lib/${file}`;
-      try {
-        const [a, b] = await Promise.all([
-          fs.readFile(path.join(rootLibDir, file)),
-          fs.readFile(path.join(subLibDir, file)),
-        ]);
-        if (!a.equals(b)) diffs.add(rel);
-      } catch {
-        diffs.add(rel);
-      }
-    }
-  }
-  for (const rel of diffs) {
-    errors.push(`公共库副本不一致：${rel}（请与根 lib/ 保持一致）`);
+    if (ae.path) await checkAppDir(rootDir, { ...ae, path: ae.path }, errors);
   }
 
   // 检查 catalog.json 是否存在且与当前清单一致
@@ -523,13 +493,13 @@ export async function checkRepo(rootDir, opts = {}) {
       const expected = formatCatalog(await buildCatalog(rootDir));
       const actual = await fs.readFile(path.join(rootDir, 'catalog.json'), 'utf8');
       if (actual !== expected) {
-        errors.push('catalog.json 已过期，请运行 node scripts/build-catalog.mjs 重新生成');
+        errors.push('catalog.json 已过期，请运行 pnpm catalog 重新生成');
       }
     } catch (err) {
-      if (err?.code === 'ENOENT') {
-        errors.push('缺少 catalog.json，请运行 node scripts/build-catalog.mjs 生成');
+      if (errorInfo(err).code === 'ENOENT') {
+        errors.push('缺少 catalog.json，请运行 pnpm catalog 生成');
       } else {
-        errors.push(`catalog.json 校验失败：${err.message}`);
+        errors.push(`catalog.json 校验失败：${errorInfo(err).message}`);
       }
     }
   }
@@ -541,13 +511,11 @@ export async function checkRepo(rootDir, opts = {}) {
   };
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
-  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const res = await checkRepo(rootDir);
+if (import.meta.main) {
+  const res = await checkRepo(path.resolve(import.meta.dirname, '..'));
   if (!res.ok) {
     process.stderr.write(`校验失败（共 ${res.errors.length} 项）：\n- ${res.errors.join('\n- ')}\n`);
     process.exit(1);
   }
-  process.stdout.write(`校验通过：${res.counts.plugins} 个插件，${res.counts.apps} 个应用，catalog.json 与公共库副本均为最新。\n`);
+  process.stdout.write(`校验通过：${res.counts.plugins} 个插件，${res.counts.apps} 个应用，catalog.json 为最新。\n`);
 }

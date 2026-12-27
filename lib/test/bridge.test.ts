@@ -10,46 +10,75 @@ import {
   createBridge,
   splitMessage,
   formatEventText,
-} from '../bridge.mjs';
-import { AgrctlError } from '../agrctl.mjs';
+} from '../bridge.ts';
+import type { ChoiceMenu, Peer, PendingEntry, Permissions } from '../bridge.ts';
+import { AgrctlError } from '../agrctl.ts';
+import type { AgrctlReply } from '../agrctl.ts';
+import { HttpError } from '../errors.ts';
+import type { AgentreEvent } from '../events.ts';
+import { last, waitFor } from './support.ts';
 
-function makeHarness(dir, { ctlHandler, sendNotifHandler, sendAnswerHandler, deliveryBackoffBaseMs = 15, deliveryBackoffMaxMs = 60, deliveryMaxAgeMs } = {}) {
+/** 传给 agrctl 各命令的参数。 */
+interface CtlParams {
+  code?: string;
+  as?: string;
+  name?: string;
+  agent?: string;
+  session?: string;
+  requestId?: string;
+  text?: string;
+  allow?: boolean;
+  deny?: boolean;
+}
+
+interface HarnessOptions {
+  ctlHandler?: (op: string, params: CtlParams) => Promise<AgrctlReply>;
+  sendNotifHandler?: (peer: Peer, event: AgentreEvent) => Promise<void>;
+  sendAnswerHandler?: () => Promise<void>;
+  deliveryBackoffBaseMs?: number;
+  deliveryBackoffMaxMs?: number;
+  deliveryMaxAgeMs?: number;
+}
+
+type TypingInfo = { chatId: string; conversationId: string };
+
+function makeHarness(dir: string, { ctlHandler, sendNotifHandler, sendAnswerHandler, deliveryBackoffBaseMs = 15, deliveryBackoffMaxMs = 60, deliveryMaxAgeMs }: HarnessOptions = {}) {
   const store = createStateStore(dir);
-  const sentTexts = [];
-  const sentNotifs = [];
-  const sentAnswers = [];
-  const sentChoices = [];
-  const updatedPendings = [];
-  const typingEvents = [];
+  const sentTexts: { chatId: string; text: string; replyTo?: string | number; messageId: string }[] = [];
+  const sentNotifs: { peer: Peer; event: AgentreEvent; shortId: string | null; meta: { can: Permissions }; messageId: string }[] = [];
+  const sentAnswers: { peer: Peer; event: AgentreEvent; messageId: string }[] = [];
+  const sentChoices: (ChoiceMenu & { chatId: string; messageId: string })[] = [];
+  const updatedPendings: { pending: PendingEntry | null; statusText: string }[] = [];
+  const typingEvents: ['start' | 'stop', TypingInfo][] = [];
   const logStream = new PassThrough();
   let logBuf = '';
   logStream.setEncoding('utf8');
   logStream.on('data', (c) => { logBuf += c; });
   let msgSeq = 1;
-  const ctlCalls = [];
+  const ctlCalls: [string, CtlParams][] = [];
 
   const fakeAgrctl = {
-    async bind(p) {
+    async bind(p: CtlParams) {
       ctlCalls.push(['bind', p]);
       if (ctlHandler) return ctlHandler('bind', p);
       return { state: 'claimed' };
     },
-    async sendNew(p) {
+    async sendNew(p: CtlParams) {
       ctlCalls.push(['sendNew', p]);
       if (ctlHandler) return ctlHandler('sendNew', p);
       return { conversationId: `conv-new-${ctlCalls.length}` };
     },
-    async sendSession(p) {
+    async sendSession(p: CtlParams) {
       ctlCalls.push(['sendSession', p]);
       if (ctlHandler) return ctlHandler('sendSession', p);
       return { conversationId: p.session };
     },
-    async answer(p) {
+    async answer(p: CtlParams) {
       ctlCalls.push(['answer', p]);
       if (ctlHandler) return ctlHandler('answer', p);
       return { ok: true };
     },
-    async stop(p) {
+    async stop(p: CtlParams) {
       ctlCalls.push(['stop', p]);
       if (ctlHandler) return ctlHandler('stop', p);
       return { stopped: true, running: true };
@@ -65,13 +94,13 @@ function makeHarness(dir, { ctlHandler, sendNotifHandler, sendAnswerHandler, del
     deliveryMaxAgeMs,
     adapter: {
       async sendNotification(peer, event, shortId, meta) {
-        if (sendNotifHandler) await sendNotifHandler(peer, event, shortId, meta);
+        if (sendNotifHandler) await sendNotifHandler(peer, event);
         const messageId = `m-${msgSeq++}`;
         sentNotifs.push({ peer, event, shortId, meta, messageId });
         return { messageId };
       },
       async sendAnswer(peer, event) {
-        if (sendAnswerHandler) await sendAnswerHandler(peer, event);
+        if (sendAnswerHandler) await sendAnswerHandler();
         const messageId = `m-${msgSeq++}`;
         sentAnswers.push({ peer, event, messageId });
         return { messageId };
@@ -110,15 +139,6 @@ function makeHarness(dir, { ctlHandler, sendNotifHandler, sendAnswerHandler, del
     typingEvents,
     get logs() { return logBuf; },
   };
-}
-
-async function waitFor(fn, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error('等待条件超时');
 }
 
 const DEFAULT_CTX = {
@@ -190,7 +210,7 @@ test('安全：未确认或已解绑的人绝不收到通知，仅 context.peopl
     await h.bridge.handleIncomingMessage({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '123456', isPrivate: true,
     });
-    assert.match(h.sentTexts.at(-1).text, /已提交绑定/);
+    assert.match(last(h.sentTexts).text, /已提交绑定/);
 
     // 2. 首次 envelope 到来前（或 context.people 为空时），绝不给 u1 发任何通知
     await h.bridge.handleEvents([
@@ -241,12 +261,12 @@ test('当前会话：直接发消息用 defaultAgent 开新会话，其他会话
     await h.bridge.handleIncomingMessage({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '帮我查日志', messageId: 'um-1', isPrivate: true,
     });
-    assert.equal(h.ctlCalls.at(-1)[0], 'sendNew');
-    assert.equal(h.ctlCalls.at(-1)[1].agent, 'ag-claude-code');
+    assert.equal(last(h.ctlCalls)[0], 'sendNew');
+    assert.equal(last(h.ctlCalls)[1].agent, 'ag-claude-code');
     assert.equal(h.sentTexts.length, 0);
     assert.equal(h.typingEvents[0][0], 'start');
 
-    const firstConvId = h.store.getCurrentSession('c1').conversationId;
+    const firstConvId = h.store.getCurrentSession('c1')?.conversationId;
     assert.ok(firstConvId);
 
     // 2. 其他会话的通知到达，绝不覆盖当前会话
@@ -254,15 +274,15 @@ test('当前会话：直接发消息用 defaultAgent 开新会话，其他会话
       [{ id: 'ev-other', kind: 'turn.ended', conversationId: 'conv-other', title: '其他会话', body: 'done' }],
       DEFAULT_CTX,
     );
-    assert.equal(h.store.getCurrentSession('c1').conversationId, firstConvId);
+    assert.equal(h.store.getCurrentSession('c1')?.conversationId, firstConvId);
     assert.match(formatEventText(h.sentNotifs[0].event), /其他会话/);
 
     // 3. 继续发普通消息，仍然发到原当前会话
     await h.bridge.handleIncomingMessage({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '继续分析', messageId: 'um-2', isPrivate: true,
     });
-    assert.equal(h.ctlCalls.at(-1)[0], 'sendSession');
-    assert.equal(h.ctlCalls.at(-1)[1].session, firstConvId);
+    assert.equal(last(h.ctlCalls)[0], 'sendSession');
+    assert.equal(last(h.ctlCalls)[1].session, firstConvId);
     assert.equal(h.sentTexts.length, 0);
 
     // 4. 回复其他会话的通知 → 路由到 conv-other 并将其设为当前会话
@@ -270,9 +290,9 @@ test('当前会话：直接发消息用 defaultAgent 开新会话，其他会话
     await h.bridge.handleIncomingMessage({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '跟进这个', replyToMessageId: otherMsgId, isPrivate: true,
     });
-    assert.equal(h.ctlCalls.at(-1)[0], 'sendSession');
-    assert.equal(h.ctlCalls.at(-1)[1].session, 'conv-other');
-    assert.equal(h.store.getCurrentSession('c1').conversationId, 'conv-other');
+    assert.equal(last(h.ctlCalls)[0], 'sendSession');
+    assert.equal(last(h.ctlCalls)[1].session, 'conv-other');
+    assert.equal(h.store.getCurrentSession('c1')?.conversationId, 'conv-other');
 
     // 5. 未开启开新会话权限时，说明如何在设置中打开
     const hNoCreate = makeHarness(dir + '-nc');
@@ -281,8 +301,8 @@ test('当前会话：直接发消息用 defaultAgent 开新会话，其他会话
       chatId: 'c2', externalId: 'u1', displayName: 'Alice', text: '你好', isPrivate: true,
     });
     assert.equal(hNoCreate.ctlCalls.length, 0);
-    assert.match(hNoCreate.sentTexts.at(-1).text, /开新会话/);
-    assert.match(hNoCreate.sentTexts.at(-1).text, /通知与回复/);
+    assert.match(last(hNoCreate.sentTexts).text, /开新会话/);
+    assert.match(last(hNoCreate.sentTexts).text, /通知与回复/);
     await fs.rm(dir + '-nc', { recursive: true, force: true });
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
@@ -297,17 +317,17 @@ test('命令：/new 最长匹配含空格 agent、/new 无正文清空重开、/
 
     // /start 和 /help
     await h.bridge.handleIncomingMessage({ chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '/start', isPrivate: true });
-    assert.match(h.sentTexts.at(-1).text, /\/new/);
+    assert.match(last(h.sentTexts).text, /\/new/);
     await h.bridge.handleIncomingMessage({ chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '/help', isPrivate: true });
-    assert.match(h.sentTexts.at(-1).text, /\/sessions/);
+    assert.match(last(h.sentTexts).text, /\/sessions/);
 
     // /new Claude Code 写测试 → 最长匹配 Claude Code（而非 Claude）
     await h.bridge.handleIncomingMessage({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '/new Claude Code 写测试', isPrivate: true,
     });
-    assert.equal(h.ctlCalls.at(-1)[0], 'sendNew');
-    assert.equal(h.ctlCalls.at(-1)[1].agent, 'ag-claude-code');
-    assert.equal(h.ctlCalls.at(-1)[1].text, '写测试');
+    assert.equal(last(h.ctlCalls)[0], 'sendNew');
+    assert.equal(last(h.ctlCalls)[1].agent, 'ag-claude-code');
+    assert.equal(last(h.ctlCalls)[1].text, '写测试');
 
     // /new 不带正文 → 清空当前会话，下一条消息开新会话
     await h.bridge.handleIncomingMessage({
@@ -317,12 +337,12 @@ test('命令：/new 最长匹配含空格 agent、/new 无正文清空重开、/
     await h.bridge.handleIncomingMessage({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '第一句', isPrivate: true,
     });
-    assert.equal(h.ctlCalls.at(-1)[0], 'sendNew');
-    assert.equal(h.ctlCalls.at(-1)[1].agent, 'ag-claude');
+    assert.equal(last(h.ctlCalls)[0], 'sendNew');
+    assert.equal(last(h.ctlCalls)[1].agent, 'ag-claude');
 
     // /agents → 弹出选项，点击按钮选中
     await h.bridge.handleIncomingMessage({ chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '/agents', isPrivate: true });
-    const agMenu = h.sentChoices.at(-1);
+    const agMenu = last(h.sentChoices);
     assert.equal(agMenu.kind, 'agents');
     assert.equal(agMenu.choices.length, 2);
     const pickAg = await h.bridge.handleAction({
@@ -340,7 +360,7 @@ test('命令：/new 最长匹配含空格 agent、/new 无正文清空重开、/
     h.store.setCurrentSession('c1', { conversationId: 'conv-12', title: '会话12', agentName: 'Claude' });
 
     await h.bridge.handleIncomingMessage({ chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '/sessions', isPrivate: true });
-    const sessMenu = h.sentChoices.at(-1);
+    const sessMenu = last(h.sentChoices);
     assert.equal(sessMenu.kind, 'sessions');
     assert.equal(sessMenu.choices.length, 10);
     const currentChoice = sessMenu.choices.find((c) => c.marked);
@@ -349,17 +369,18 @@ test('命令：/new 最长匹配含空格 agent、/new 无正文清空重开、/
 
     // 点击切换到另一个会话
     const otherChoice = sessMenu.choices.find((c) => !c.marked);
+    assert.ok(otherChoice);
     const pickSess = await h.bridge.handleAction({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', shortId: otherChoice.shortId, action: 'select_session',
     });
     assert.equal(pickSess.ok, true);
-    assert.equal(h.store.getCurrentSession('c1').conversationId, otherChoice.id);
+    assert.equal(h.store.getCurrentSession('c1')?.conversationId, otherChoice.id);
 
     // /stop 调用 agrctl.stop 并停止 typing
     await h.bridge.handleIncomingMessage({ chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '/stop', isPrivate: true });
-    assert.equal(h.ctlCalls.at(-1)[0], 'stop');
-    assert.equal(h.ctlCalls.at(-1)[1].session, otherChoice.id);
-    assert.equal(h.typingEvents.at(-1)[0], 'stop');
+    assert.equal(last(h.ctlCalls)[0], 'stop');
+    assert.equal(last(h.ctlCalls)[1].session, otherChoice.id);
+    assert.equal(last(h.typingEvents)[0], 'stop');
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
@@ -384,7 +405,7 @@ test('owned 会话回答仅发给发起聊天且不带框架，同时停止 typi
     await h.bridge.handleIncomingMessage({
       chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '解释一下闭包', isPrivate: true,
     });
-    const convId = h.store.getCurrentSession('c1').conversationId;
+    const convId = h.store.getCurrentSession('c1')?.conversationId;
 
     // owned turn.ended 只发给 c1（u1），走 sendAnswer（无【回合已完成】框架），不发给 u2，且触发 stopTyping
     await h.bridge.handleEvents(
@@ -394,15 +415,15 @@ test('owned 会话回答仅发给发起聊天且不带框架，同时停止 typi
     assert.equal(h.sentAnswers.length, 1);
     assert.equal(h.sentAnswers[0].peer.chatId, 'c1');
     assert.equal(h.sentNotifs.length, 0);
-    assert.equal(h.typingEvents.at(-1)[0], 'stop');
+    assert.equal(last(h.typingEvents)[0], 'stop');
 
     // 不支持的内容（图片/语音/文件/贴纸）
     await h.bridge.handleUnsupportedContent({ chatId: 'c1', externalId: 'u1', displayName: 'Alice', isPrivate: true });
-    assert.match(h.sentTexts.at(-1).text, /暂不支持/);
+    assert.match(last(h.sentTexts).text, /暂不支持/);
 
     // 未绑定用户发不支持内容 → 尚未绑定
     await h.bridge.handleUnsupportedContent({ chatId: 'c9', externalId: 'u9', displayName: 'Anon', isPrivate: true });
-    assert.match(h.sentTexts.at(-1).text, /尚未绑定/);
+    assert.match(last(h.sentTexts).text, /尚未绑定/);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
@@ -411,8 +432,8 @@ test('owned 会话回答仅发给发起聊天且不带框架，同时停止 typi
 test('并发串行化：无会话时快速连发两条消息只开一个会话，第二条进入同一会话', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bridge-serial-'));
   try {
-    let releaseFirst;
-    const firstHold = new Promise((r) => { releaseFirst = r; });
+    let releaseFirst = () => {};
+    const firstHold = new Promise<void>((r) => { releaseFirst = r; });
     const h = makeHarness(dir, {
       ctlHandler: async (op, p) => {
         if (op === 'sendNew') {
@@ -441,7 +462,7 @@ test('并发串行化：无会话时快速连发两条消息只开一个会话�
 test('agrctl 错误码映射为清晰中文提示：not_bound / not_allowed / agent_not_allowed / busy / offline', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bridge-errs-'));
   try {
-    let errToThrow = null;
+    let errToThrow: Error | null = null;
     const h = makeHarness(dir, {
       ctlHandler: async () => {
         if (errToThrow) { const e = errToThrow; errToThrow = null; throw e; }
@@ -450,7 +471,7 @@ test('agrctl 错误码映射为清晰中文提示：not_bound / not_allowed / ag
     });
     await h.bridge.handleEvents([], DEFAULT_CTX);
 
-    const cases = [
+    const cases: [string, RegExp][] = [
       ['not_allowed', /未开启|权限/],
       ['agent_not_allowed', /Agent|允许/],
       ['busy', /3/],
@@ -462,7 +483,7 @@ test('agrctl 错误码映射为清晰中文提示：not_bound / not_allowed / ag
       await h.bridge.handleEvents([], DEFAULT_CTX);
       errToThrow = new AgrctlError(code, { exitCode: code === 'not_bound' ? 3 : 1, code });
       await h.bridge.handleIncomingMessage({ chatId: 'c1', externalId: 'u1', displayName: 'Alice', text: '试试', isPrivate: true });
-      assert.match(h.sentTexts.at(-1).text, pattern, `错误码 ${code} 映射不符合预期`);
+      assert.match(last(h.sentTexts).text, pattern, `错误码 ${code} 映射不符合预期`);
     }
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
@@ -474,13 +495,13 @@ test('缺陷5：normalizeContext 缺失 can.reply / can.approve / can.create 时
   try {
     const store = createStateStore(dir);
     store.setContext({ people: [{ externalId: 'u1', name: 'Alice' }], agents: [] });
-    assert.deepEqual(store.getContext().can, { reply: false, approve: false, create: false });
+    assert.deepEqual(store.getContext()?.can, { reply: false, approve: false, create: false });
 
     store.setContext({ people: [], agents: [], can: {} });
-    assert.deepEqual(store.getContext().can, { reply: false, approve: false, create: false });
+    assert.deepEqual(store.getContext()?.can, { reply: false, approve: false, create: false });
 
     store.setContext({ people: [], agents: [], can: { reply: true } });
-    assert.deepEqual(store.getContext().can, { reply: true, approve: false, create: false });
+    assert.deepEqual(store.getContext()?.can, { reply: true, approve: false, create: false });
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
@@ -530,8 +551,8 @@ test('缺陷4：can.approve=false 时审批无按钮且提示在 Agentre 处理�
 test('缺陷1：快回合 turn.ended 先于 agrctl send 返回到达，回答送达一次且不残留 typing', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bridge-fast-turn-'));
   try {
-    let releaseSend;
-    const sendGate = new Promise((r) => { releaseSend = r; });
+    let releaseSend = () => {};
+    const sendGate = new Promise<void>((r) => { releaseSend = r; });
     const h = makeHarness(dir, {
       ctlHandler: async (op) => {
         if (op === 'sendNew') {
@@ -565,7 +586,7 @@ test('缺陷1：快回合 turn.ended 先于 agrctl send 返回到达，回答送
     await waitFor(() => h.sentAnswers.length === 1);
     assert.equal(h.sentAnswers[0].peer.chatId, 'c1');
     assert.equal(h.sentAnswers[0].event.body, '等于 2');
-    assert.equal(h.typingEvents.at(-1)[0], 'stop');
+    assert.equal(last(h.typingEvents)[0], 'stop');
 
     // 现在 sendNew 才返回，绝不能重新启动 typing
     const typingCountAfterStop = h.typingEvents.length;
@@ -628,9 +649,7 @@ test('缺陷2：502 重试与重启恢复队列、4xx 丢弃并记一条日志�
       sendAnswerHandler: async () => {
         attempts += 1;
         if (attempts <= 2) {
-          const err = new Error('Bad Gateway');
-          err.status = 502;
-          throw err;
+          throw new HttpError('Bad Gateway', { status: 502 });
         }
       },
     });
@@ -650,9 +669,7 @@ test('缺陷2：502 重试与重启恢复队列、4xx 丢弃并记一条日志�
       sendAnswerHandler: async () => {
         attempts += 1;
         if (attempts <= 2) {
-          const err = new Error('Bad Gateway');
-          err.status = 502;
-          throw err;
+          throw new HttpError('Bad Gateway', { status: 502 });
         }
       },
     });
@@ -667,9 +684,7 @@ test('缺陷2：502 重试与重启恢复队列、4xx 丢弃并记一条日志�
       sendNotifHandler: async (_peer, ev) => {
         notifCalls += 1;
         if (ev.id === 'ev-403') {
-          const err = new Error('Forbidden: bot was blocked by the user');
-          err.status = 403;
-          throw err;
+          throw new HttpError('Forbidden: bot was blocked by the user', { status: 403 });
         }
       },
     });
